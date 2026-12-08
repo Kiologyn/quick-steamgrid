@@ -24,6 +24,8 @@ function Card({
 }) {
 	return (
 		<Focusable
+			data-qsg-card=""
+			data-qsg-selected={selected ? 'true' : undefined}
 			onActivate={onSelect}
 			onClick={onSelect}
 			onDoubleClick={onApply}
@@ -70,6 +72,7 @@ export function ImageGrid({
 	onSelect,
 	onApply,
 	onResetFilters,
+	focusRequest,
 }: {
 	def: AssetDef;
 	gameId: number;
@@ -79,6 +82,8 @@ export function ImageGrid({
 	onSelect: (img: SgdbImage | null) => void;
 	onApply: (img: SgdbImage) => void;
 	onResetFilters: () => void;
+	/** Changes when the focus should move onto the selected card (after LB/RB). */
+	focusRequest: number;
 }) {
 	const [images, setImages] = useState<SgdbImage[]>([]);
 	const [total, setTotal] = useState(0);
@@ -88,6 +93,10 @@ export function ImageGrid({
 	const request = useRef(0);
 	const sentinel = useRef<HTMLDivElement>(null);
 	const params = JSON.stringify(searchParams(def, filters));
+	const key = `${gameId}|${def.kind}|${params}`;
+	const [loadedFor, setLoadedFor] = useState('');
+	const root = useRef<HTMLDivElement>(null);
+	const pendingFocus = useRef(false);
 
 	const load = async (p: number, reset: boolean) => {
 		const id = ++request.current;
@@ -96,6 +105,7 @@ export function ImageGrid({
 		const r = await api.images(def.endpoint, gameId, JSON.parse(params), p);
 		if (id !== request.current) return;
 		setLoading(false);
+		setLoadedFor(key);
 		if (!r.ok) return setError(errorText(r.error));
 		setImages((prev) => (reset ? r.images : [...prev, ...r.images.filter((i) => !prev.some((x) => x.id === i.id))]));
 		setTotal(r.total);
@@ -107,6 +117,20 @@ export function ImageGrid({
 		setTotal(0);
 		load(0, true);
 	}, [gameId, def.kind, params]);
+
+	useEffect(() => {
+		if (focusRequest) pendingFocus.current = true;
+	}, [focusRequest]);
+
+	// Focus the selected card once this tab's images are in; the first card if it is gone.
+	useEffect(() => {
+		const el = root.current;
+		if (!pendingFocus.current || !el) return;
+		const target = el.querySelector<HTMLElement>('[data-qsg-selected="true"]');
+		if (!target && (loading || loadedFor !== key)) return;
+		pendingFocus.current = false;
+		(target ?? el.querySelector<HTMLElement>('[data-qsg-card]'))?.focus();
+	});
 
 	const more = images.length < total;
 	// Load the next page when the end of the grid scrolls into view.
@@ -120,7 +144,7 @@ export function ImageGrid({
 
 	const logo = def.kind === 'logo';
 	return (
-		<div>
+		<div ref={root}>
 			<Focusable
 				flow-children="grid"
 				style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD[def.kind]}px, 1fr))`, gap: 12, padding: 8 }}

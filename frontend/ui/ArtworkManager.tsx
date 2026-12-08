@@ -60,9 +60,12 @@ function useSgdbGame(appid: number, hasKey: boolean) {
 	return { state, setState, retry: () => setAttempt((n) => n + 1) };
 }
 
-function Tabs({ active, onChange }: { active: AssetKind; onChange: (k: AssetKind) => void }) {
+/** Keeps the popup's title-bar drag area from swallowing clicks on controls under it. */
+const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
+
+function Tabs({ active, onChange, children }: { active: AssetKind; onChange: (k: AssetKind) => void; children?: React.ReactNode }) {
 	return (
-		<Focusable flow-children="row" style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+		<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.1)', ...NO_DRAG }}>
 			{ASSETS.map((a) => (
 				<DialogButton
 					key={a.kind}
@@ -81,6 +84,8 @@ function Tabs({ active, onChange }: { active: AssetKind; onChange: (k: AssetKind
 					{t(`asset.${a.kind}` as Key)}
 				</DialogButton>
 			))}
+			<div style={{ flex: 1 }} />
+			{children}
 		</Focusable>
 	);
 }
@@ -124,7 +129,9 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const [kind, setKind] = useState<AssetKind>('capsule');
 	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor }), [settings?.nsfw, settings?.humor]);
 	const [filters, setFilters] = useState<Partial<Record<AssetKind, Filters>>>({});
-	const [selected, setSelected] = useState<SgdbImage | null>(null);
+	// The selection is kept per tab, so coming back to a tab keeps it.
+	const [selection, setSelection] = useState<Partial<Record<AssetKind, SgdbImage | null>>>({});
+	const [focusRequest, setFocusRequest] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [version, setVersion] = useState(0);
 	const [picking, setPicking] = useState(false);
@@ -134,8 +141,10 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const shortcut = isShortcut(appid);
 	const current = useMemo(() => currentArtwork(appid, def.type, shortcut), [appid, def.type, shortcut, version]);
 	const f = filters[kind] ?? defaults;
+	const selected = selection[kind] ?? null;
+	const setSelected = (img: SgdbImage | null) => setSelection((all) => ({ ...all, [kind]: img }));
 
-	useEffect(() => setSelected(null), [kind, game.status === 'found' ? game.game.id : 0]);
+	useEffect(() => setSelection({}), [game.status === 'found' ? game.game.id : 0]);
 
 	const apply = async (img: SgdbImage) => {
 		setBusy(true);
@@ -177,12 +186,11 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		if (!step) return;
 		const i = ASSETS.findIndex((a) => a.kind === kind);
 		setKind(ASSETS[(i + step + ASSETS.length) % ASSETS.length].kind);
+		// Move the focus into the new tab's grid, onto its selected image.
+		setFocusRequest((n) => n + 1);
 	};
 
-	const openPicker = () => {
-		console.log('[Quick SteamGrid] change game');
-		setPicking(true);
-	};
+	const openPicker = () => setPicking(true);
 
 	let body: React.ReactNode;
 	if (!settings) body = <SteamSpinner />;
@@ -222,6 +230,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						current={current}
 						selected={selected}
 						onSelect={setSelected}
+						focusRequest={focusRequest}
 						onApply={apply}
 						onResetFilters={() => setFilters((all) => ({ ...all, [kind]: defaults }))}
 					/>
@@ -238,18 +247,17 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		>
 			<div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
 				<div style={{ fontSize: 22, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
-				{found && (
-					<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#8b929a', fontSize: 13 }}>
-						<span>
-							{t('window.game')}: <span style={{ color: '#dfe3e6' }}>{game.game.name}</span>
-						</span>
-						<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 12px' }} onClick={openPicker}>
-							{t('window.changeGame')}
-						</DialogButton>
-					</Focusable>
-				)}
 			</div>
-			{found && <Tabs active={kind} onChange={setKind} />}
+			{found && (
+				<Tabs active={kind} onChange={setKind}>
+					<span style={{ color: '#8b929a', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+						{t('window.game')}: <span style={{ color: '#dfe3e6' }}>{game.game.name}</span>
+					</span>
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px', marginLeft: 8, marginBottom: 4 }} onClick={openPicker}>
+						{t('window.changeGame')}
+					</DialogButton>
+				</Tabs>
+			)}
 			{body}
 			{found && (
 				<Focusable

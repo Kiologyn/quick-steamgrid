@@ -12,9 +12,10 @@ export const en = {
 	'window.game': 'SteamGridDB game',
 	'window.changeGame': 'Change',
 	'window.searchGame': 'Game name',
-	'window.searchHint': 'Type a name and press Search',
 	'window.search': 'Search',
 	'window.noGames': 'Nothing found',
+	'window.cancel': 'Cancel',
+	'window.verified': 'verified',
 
 	'filter.style': 'Style',
 	'filter.size': 'Size',

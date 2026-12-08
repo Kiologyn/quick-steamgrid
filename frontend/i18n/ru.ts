@@ -12,9 +12,10 @@ export const ru: Record<Key, string> = {
 	'window.game': 'Игра в SteamGridDB',
 	'window.changeGame': 'Сменить',
 	'window.searchGame': 'Название игры',
-	'window.searchHint': 'Введите название и нажмите «Найти»',
 	'window.search': 'Найти',
 	'window.noGames': 'Ничего не найдено',
+	'window.cancel': 'Отмена',
+	'window.verified': 'проверена',
 
 	'filter.style': 'Стиль',
 	'filter.size': 'Размер',
