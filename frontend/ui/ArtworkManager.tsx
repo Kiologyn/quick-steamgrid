@@ -1,6 +1,7 @@
 import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { applyArtwork, currentArtwork, resetArtwork } from '../core/artwork';
+import { applyIcon, currentIcon, resetIcon } from '../core/icons';
 import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
 import { saveGame, savedGame, useSettings } from '../core/settings';
 import { t, useLanguage, type Key } from '../i18n';
@@ -139,7 +140,8 @@ export function ArtworkManager({ appid }: { appid: number }) {
 
 	const def = assetDef(kind);
 	const shortcut = isShortcut(appid);
-	const current = useMemo(() => currentArtwork(appid, def.type, shortcut), [appid, def.type, shortcut, version]);
+	const icon = kind === 'icon';
+	const current = useMemo(() => (def.type === 4 ? currentIcon(appid) : currentArtwork(appid, def.type, shortcut)), [appid, icon, def.type, shortcut, version]);
 	const f = filters[kind] ?? defaults;
 	const selected = selection[kind] ?? null;
 	const setSelected = (img: SgdbImage | null) => setSelection((all) => ({ ...all, [kind]: img }));
@@ -149,7 +151,8 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const apply = async (img: SgdbImage) => {
 		setBusy(true);
 		try {
-			await applyArtwork(appid, def.type, img.url);
+			if (icon) await applyIcon(appid, img.url);
+			else await applyArtwork(appid, def.type, img.url);
 			showStatus({ text: t('status.applied', { asset: t(`asset.${kind}` as Key) }) });
 		} catch (e) {
 			showStatus({ text: t('status.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }), error: true });
@@ -162,7 +165,8 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const reset = async () => {
 		setBusy(true);
 		try {
-			await resetArtwork(appid, def.type);
+			if (icon) await resetIcon(appid);
+			else await resetArtwork(appid, def.type);
 			showStatus({ text: t('status.reset', { asset: t(`asset.${kind}` as Key) }) });
 		} catch (e) {
 			showStatus({ text: t('status.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }), error: true });
@@ -222,6 +226,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		body = (
 			<>
 				<FilterBar kind={kind} filters={f} onChange={(nf) => setFilters((all) => ({ ...all, [kind]: nf }))} />
+					{icon && <div style={{ color: '#8b929a', fontSize: 12, paddingBottom: 8 }}>{t(shortcut ? 'icon.noteShortcut' : 'icon.noteGame')}</div>}
 				<div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
 					<ImageGrid
 						def={def}

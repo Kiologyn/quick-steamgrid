@@ -35,6 +35,7 @@ function M.sniff(head)
     if head:sub(1, 3) == "\255\216\255" then return "image/jpeg" end
     if head:sub(1, 4) == "RIFF" and head:sub(9, 12) == "WEBP" then return "image/webp" end
     if head:sub(1, 4) == "GIF8" then return "image/gif" end
+    if head:sub(1, 4) == "\0\0\1\0" then return "image/x-icon" end
     return nil
 end
 

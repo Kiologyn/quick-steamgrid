@@ -7,6 +7,10 @@ export const ru: Record<Key, string> = {
 	'asset.header': 'Широкая обложка',
 	'asset.hero': 'Фон',
 	'asset.logo': 'Логотип',
+	'asset.icon': 'Иконка',
+
+	'icon.noteGame': 'У Steam нет настройки иконок для своих игр: плагин показывает эту иконку во всём Steam, пока он включён. Ярлыки Windows сохранят старую.',
+	'icon.noteShortcut': 'Иконка сохраняется файлом .ico: её используют Steam и новые ярлыки на рабочем столе.',
 
 	'window.title': 'Оформление — {name}',
 	'window.game': 'Игра в SteamGridDB',
@@ -61,6 +65,10 @@ export const ru: Record<Key, string> = {
 	'error.network': 'Нет связи с SteamGridDB.',
 	'error.server': 'У SteamGridDB неполадки. Попробуйте позже.',
 	'error.not_image': 'Файл не картинка.',
+	'error.no_user': 'Не найдена папка пользователя Steam.',
+	'error.write_failed': 'Не удалось сохранить файл.',
+	'error.no_original_icon': 'Исходная иконка неизвестна: задайте её в свойствах ярлыка.',
+	'error.encode_failed': 'Не удалось преобразовать картинку.',
 	'error.unknown': 'Что-то пошло не так ({code}).',
 	'error.retry': 'Повторить',
 

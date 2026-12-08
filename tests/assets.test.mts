@@ -40,6 +40,11 @@ test('Steam asset types match ELibraryAssetType', () => {
 			['header', 3],
 			['hero', 1],
 			['logo', 2],
+			['icon', 4],
 		],
 	);
+});
+
+test('icons accept PNG and real .ico files', () => {
+	assert.equal(searchParams(assetDef('icon'), DEFAULT_FILTERS).mimes, 'image/png,image/vnd.microsoft.icon');
 });

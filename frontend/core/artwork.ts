@@ -38,7 +38,9 @@ export async function resetArtwork(appid: number, type: AssetType) {
 	await SteamClient.Apps.ClearCustomArtworkForApp(appid, type);
 }
 
-const CUSTOM_GETTERS: Record<AssetType, string> = {
+type ArtType = Exclude<AssetType, 4>;
+
+const CUSTOM_GETTERS: Record<ArtType, string> = {
 	0: 'GetCustomVerticalCapsuleURLs',
 	1: 'GetCustomHeroImageURLs',
 	2: 'GetCustomLogoImageURLs',
@@ -46,10 +48,10 @@ const CUSTOM_GETTERS: Record<AssetType, string> = {
 };
 
 const CDN = 'https://shared.steamstatic.com/store_item_assets/steam/apps';
-const DEFAULT_FILES: Record<AssetType, string> = { 0: 'library_600x900.jpg', 1: 'library_hero.jpg', 2: 'logo.png', 3: 'header.jpg' };
+const DEFAULT_FILES: Record<ArtType, string> = { 0: 'library_600x900.jpg', 1: 'library_hero.jpg', 2: 'logo.png', 3: 'header.jpg' };
 
 /** What the game shows now: the custom image if there is one, else Steam's default (Steam games only). */
-export function currentArtwork(appid: number, type: AssetType, shortcut: boolean): { url: string | null; custom: boolean } {
+export function currentArtwork(appid: number, type: ArtType, shortcut: boolean): { url: string | null; custom: boolean } {
 	const app = overview(appid);
 	try {
 		const custom: string[] = app ? (appStore()?.[CUSTOM_GETTERS[type]]?.(app) ?? []) : [];

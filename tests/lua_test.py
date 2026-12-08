@@ -5,6 +5,7 @@ Run: python tests/lua_test.py
 
 import base64
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -20,7 +21,11 @@ local fakes = {}
 fakes.logger = { info = function() end, warn = function() end, error = function() end }
 fakes.millennium = {
     steam_path = function() return tmp end,
-    config = { store = {}, get = function(k) return fakes.millennium.config.store[k] end },
+    config = {
+        store = {},
+        get = function(k) return fakes.millennium.config.store[k] end,
+        set = function(k, v) fakes.millennium.config.store[k] = v end,
+    },
 }
 local b64chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 fakes.utils = {
@@ -68,6 +73,23 @@ return fakes
 """
 
 
+def kv_str(key, value):
+    return b"\x01" + key.encode() + b"\x00" + value.encode() + b"\x00"
+
+
+def kv_int(key, value):
+    return b"\x02" + key.encode() + b"\x00" + struct.pack("<I", value)
+
+
+def kv_map(key, *items):
+    return b"\x00" + key.encode() + b"\x00" + b"".join(items) + b"\x08"
+
+
+def shortcuts_vdf(*entries):
+    """Binary shortcuts.vdf as Steam writes it."""
+    return kv_map("shortcuts", *(kv_map(str(i), *e) for i, e in enumerate(entries))) + b"\x08"
+
+
 class Backend(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp().replace("\\", "/")
@@ -77,6 +99,14 @@ class Backend(unittest.TestCase):
         self.lua.execute(f"package.path = '{BACKEND}/?.lua;' .. package.path")
         self.sgdb = self.lua.eval("require('sgdb')")
         self.images = self.lua.eval("require('images')")
+        # Real listing and base64 for the icon store.
+        self.fakes.fs.list = lambda d: self.lua.table_from(
+            [self.table(name=n, is_file=os.path.isfile(os.path.join(d, n))) for n in os.listdir(d)] if os.path.isdir(d) else []
+        )
+        self.fakes.utils.base64_decode = lambda s: base64.b64decode(s)
+        self.fakes.fs.exists = os.path.exists
+        self.fakes.fs.create_directories = lambda d: os.makedirs(d, exist_ok=True)
+        self.icons = self.lua.eval("require('icons')")
 
     def table(self, **kw):
         t = self.lua.table()
@@ -165,6 +195,84 @@ class Backend(unittest.TestCase):
         self.assertEqual(self.images.prepare("http://x/a.png").error, "bad_url")
         self.fakes.http.file = b"<html>nope</html>"
         self.assertEqual(self.images.prepare("https://x/a.png").error, "not_image")
+
+    # icons.lua
+
+    ACCOUNT = "123"
+
+    def user_file(self, *parts):
+        return os.path.join(self.tmp, "userdata", self.ACCOUNT, "config", *parts)
+
+    def write_shortcuts(self, *entries):
+        os.makedirs(self.user_file(), exist_ok=True)
+        with open(self.user_file("shortcuts.vdf"), "wb") as f:
+            f.write(shortcuts_vdf(*entries))
+
+    def icon_files(self):
+        d = os.path.join(self.tmp, "millennium", "config", "quick-steamgrid", "icons")
+        return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+    def registry(self, appid):
+        r = self.fakes.millennium.config.store["icons"]
+        return r[str(appid)] if r else None
+
+    def test_shortcut_found_by_appid_with_quotes_stripped(self):
+        self.write_shortcuts(
+            [kv_int("appid", 111), kv_str("AppName", "Other"), kv_str("Exe", '"C:/other.exe"'), kv_str("icon", "")],
+            [kv_int("appid", 3000000000), kv_str("AppName", "Zelda"), kv_str("Exe", '"C:/emu/yuzu.exe"'), kv_str("icon", "C:/my.ico")],
+        )
+        sc = self.icons.shortcut(self.ACCOUNT, 3000000000)
+        self.assertEqual((sc.icon, sc.exe), ("C:/my.ico", "C:/emu/yuzu.exe"))
+        self.assertIsNone(self.icons.shortcut(self.ACCOUNT, 5))
+
+    def test_shortcut_icon_keeps_first_original_and_only_latest_file(self):
+        self.write_shortcuts([kv_int("appid", 42), kv_str("Exe", '"C:/g.exe"'), kv_str("icon", "C:/my.ico")])
+        ico = base64.b64encode(b"\x00\x00\x01\x00fake").decode()
+        self.fakes.now = 1000
+        first = self.icons.set_shortcut(self.ACCOUNT, 42, ico)
+        self.assertTrue(first.ok)
+        self.assertTrue(first.path.endswith("42-1000.ico"))
+        # Steam now points at our file; a second change must not take it as the original.
+        self.write_shortcuts([kv_int("appid", 42), kv_str("Exe", '"C:/g.exe"'), kv_str("icon", first.path)])
+        self.fakes.now = 2000
+        self.icons.set_shortcut(self.ACCOUNT, 42, ico)
+        self.assertEqual(self.icon_files(), ["42-2000.ico"])
+        e = self.registry(42)
+        self.assertEqual((e.kind, e.orig, e.exe, e.v), ("shortcut", "C:/my.ico", "C:/g.exe", 2000))
+
+    def test_shortcut_reset_restores_original_else_exe(self):
+        ico = base64.b64encode(b"x").decode()
+        self.write_shortcuts([kv_int("appid", 7), kv_str("Exe", '"C:/g.exe"'), kv_str("icon", "")])
+        self.icons.set_shortcut(self.ACCOUNT, 7, ico)
+        r = self.icons.reset(self.ACCOUNT, 7)
+        self.assertEqual((r.ok, r.restore), (True, "C:/g.exe"))
+        self.assertEqual(self.icon_files(), [])
+        self.assertIsNone(self.registry(7))
+
+    def test_shortcut_original_that_is_ours_is_not_kept(self):
+        self.write_shortcuts([kv_int("appid", 8), kv_str("Exe", "C:/g.exe"), kv_str("icon", "C:/Steam/millennium/config/quick-steamgrid/icons/8-1.ico")])
+        self.icons.set_shortcut(self.ACCOUNT, 8, base64.b64encode(b"x").decode())
+        self.assertEqual(self.registry(8).orig, "")
+        self.assertEqual(self.icons.reset(self.ACCOUNT, 8).restore, "C:/g.exe")
+
+    def test_game_icon_goes_to_grid_and_reset_removes_it(self):
+        png = b"\x89PNG\r\n\x1a\nicon"
+        self.fakes.now = 5
+        r = self.icons.set_game(self.ACCOUNT, 892970, base64.b64encode(png).decode())
+        self.assertEqual((r.ok, r.v), (True, 5))
+        with open(self.user_file("grid", "892970_icon.png"), "rb") as f:
+            self.assertEqual(f.read(), png)
+        self.assertEqual(self.registry(892970).kind, "game")
+        self.icons.reset(self.ACCOUNT, 892970)
+        self.assertFalse(os.path.exists(self.user_file("grid", "892970_icon.png")))
+        self.assertIsNone(self.registry(892970))
+
+    def test_game_icon_needs_a_user(self):
+        self.assertEqual(self.icons.set_game("../x", 1, "eA==").error, "no_user")
+        self.assertEqual(self.icons.set_game("", 1, "eA==").error, "no_user")
+
+    def test_sniff_ico(self):
+        self.assertEqual(self.images.sniff(b"\x00\x00\x01\x00\x07\x00"), "image/x-icon")
 
 
 if __name__ == "__main__":

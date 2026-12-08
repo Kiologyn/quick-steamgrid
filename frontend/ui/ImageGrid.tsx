@@ -5,7 +5,7 @@ import { t } from '../i18n';
 import { api, type SgdbImage } from '../sgdb/api';
 import { ACCENT, Message, RemoteImage, errorText } from './common';
 
-const MIN_CARD: Record<string, number> = { capsule: 150, header: 260, hero: 340, logo: 220 };
+const MIN_CARD: Record<string, number> = { capsule: 150, header: 260, hero: 340, logo: 220, icon: 110 };
 
 function Card({
 	aspect,
@@ -142,7 +142,8 @@ export function ImageGrid({
 		return () => io.disconnect();
 	}, [more, loading, page, images.length]);
 
-	const logo = def.kind === 'logo';
+	// Logos and icons are transparent: a mid-tone backdrop and no cropping.
+	const logo = def.kind === 'logo' || def.kind === 'icon';
 	return (
 		<div ref={root}>
 			<Focusable

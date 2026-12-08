@@ -85,6 +85,18 @@ export const api = {
 
 	setSetting: (name: string, value: unknown) => call<Result<{ settings: Settings }>>(backend.settings_set(name, JSON.stringify(value))),
 
+	async icons(): Promise<Result<{ icons: Record<string, { v: number; kind: 'game' | 'shortcut' }> }>> {
+		const r = await call<Result<{ icons: Record<string, { v: number; kind: 'game' | 'shortcut' }> }>>(backend.icons_get());
+		return r.ok ? { ...r, icons: r.icons && typeof r.icons === 'object' && !Array.isArray(r.icons) ? r.icons : {} } : r;
+	},
+
+	setGameIcon: (account: string, appid: number, pngB64: string) => call<Result<{ v: number }>>(backend.icon_set_game(account, appid, pngB64)),
+
+	setShortcutIcon: (account: string, appid: number, icoB64: string) =>
+		call<Result<{ v: number; path: string }>>(backend.icon_set_shortcut(account, appid, icoB64)),
+
+	resetIcon: (account: string, appid: number) => call<Result<{ restore?: string }>>(backend.icon_reset(account, appid)),
+
 	setGame: (appid: number, game: SgdbGame | null) => call<Result<{}>>(backend.settings_set_game(appid, JSON.stringify(game ? { id: game.id, name: game.name } : null))),
 };
 

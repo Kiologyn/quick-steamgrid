@@ -1,7 +1,9 @@
 import { definePlugin, routerHook } from 'millennium';
+import { loadIcons } from './core/icons';
 import { loadSettings } from './core/settings';
 import { appName } from './steam/app';
 import { installContextMenu } from './steam/contextMenu';
+import { installIconOverrides } from './steam/icons';
 import { Page, ROUTE, openWindow, setPageRenderer } from './steam/window';
 import { ArtworkManager } from './ui/ArtworkManager';
 import { SettingsPage } from './ui/Settings';
@@ -20,6 +22,13 @@ function openArtwork(appid: number) {
 }
 
 export default definePlugin(() => {
+	// Icons first: Steam asks for them as soon as the library list renders.
+	try {
+		installIconOverrides();
+		loadIcons();
+	} catch (e) {
+		console.error('[Quick SteamGrid] icon overrides not installed', e);
+	}
 	loadSettings();
 
 	setPageRenderer((appid) => <ArtworkManager appid={appid} />);

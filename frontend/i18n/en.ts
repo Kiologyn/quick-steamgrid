@@ -7,6 +7,10 @@ export const en = {
 	'asset.header': 'Wide cover',
 	'asset.hero': 'Background',
 	'asset.logo': 'Logo',
+	'asset.icon': 'Icon',
+
+	'icon.noteGame': 'Steam has no setting for the icons of its games: the plugin shows this icon everywhere in Steam while it is enabled. Windows shortcuts keep the old one.',
+	'icon.noteShortcut': 'The icon is saved as an .ico file: Steam and new desktop shortcuts use it.',
 
 	'window.title': 'Artwork — {name}',
 	'window.game': 'SteamGridDB game',
@@ -61,6 +65,10 @@ export const en = {
 	'error.network': 'No connection to SteamGridDB.',
 	'error.server': 'SteamGridDB is having problems. Try again later.',
 	'error.not_image': 'The file is not an image.',
+	'error.no_user': 'Could not find the Steam user folder.',
+	'error.write_failed': 'Could not save the file.',
+	'error.no_original_icon': 'The original icon is unknown: set it in the shortcut properties.',
+	'error.encode_failed': 'Could not convert the image.',
 	'error.unknown': 'Something went wrong ({code}).',
 	'error.retry': 'Try again',
 

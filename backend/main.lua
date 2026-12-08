@@ -4,6 +4,7 @@ local json       = require("json")
 local utils      = require("utils")
 local sgdb       = require("sgdb")
 local images     = require("images")
+local icons      = require("icons")
 
 -- Functions marked ---@ffi are called from the frontend as backend.<name>(...).
 -- They return JSON strings; errors come back as data ({ ok = false, error = code }).
@@ -102,6 +103,40 @@ end
 function image_release(id)
     images.release(id)
     return true
+end
+
+-- Icons (see icons.lua). account_id is the Steam user's account id, for userdata paths.
+
+---@ffi
+---@return string
+function icons_get()
+    return json.encode({ ok = true, icons = icons.registry() })
+end
+
+---@ffi
+---@param account_id string
+---@param appid number Steam game appid
+---@param b64 string PNG, base64
+---@return string
+function icon_set_game(account_id, appid, b64)
+    return json.encode(icons.set_game(tostring(account_id), appid, b64))
+end
+
+---@ffi
+---@param account_id string
+---@param appid number shortcut appid
+---@param b64 string .ico, base64
+---@return string
+function icon_set_shortcut(account_id, appid, b64)
+    return json.encode(icons.set_shortcut(tostring(account_id), appid, b64))
+end
+
+---@ffi
+---@param account_id string
+---@param appid number
+---@return string
+function icon_reset(account_id, appid)
+    return json.encode(icons.reset(tostring(account_id), appid))
 end
 
 -- Settings live in Millennium's plugin config. The API key never goes back to the

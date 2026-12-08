@@ -1,16 +1,19 @@
 // Artwork types and their SteamGridDB search options. No imports: unit-tested directly.
 
-/** Steam's ELibraryAssetType values for SetCustomArtworkForApp. */
-export const AssetType = { Capsule: 0, Hero: 1, Logo: 2, Header: 3 } as const;
+/**
+ * Steam's ELibraryAssetType values. SetCustomArtworkForApp takes 0–3 only: icons
+ * (4) go through the plugin's own path (core/icons.ts).
+ */
+export const AssetType = { Capsule: 0, Hero: 1, Logo: 2, Header: 3, Icon: 4 } as const;
 export type AssetType = (typeof AssetType)[keyof typeof AssetType];
 
-export type AssetKind = 'capsule' | 'header' | 'hero' | 'logo';
+export type AssetKind = 'capsule' | 'header' | 'hero' | 'logo' | 'icon';
 
 export interface AssetDef {
 	kind: AssetKind;
 	type: AssetType;
 	/** SteamGridDB endpoint: /{endpoint}/game/{id}. */
-	endpoint: 'grids' | 'heroes' | 'logos';
+	endpoint: 'grids' | 'heroes' | 'logos' | 'icons';
 	/** Width / height of the preview card. */
 	aspect: number;
 	styles: string[];
@@ -57,7 +60,25 @@ export const ASSETS: AssetDef[] = [
 		dimensions: [''],
 		allDimensions: [],
 	},
+	{
+		kind: 'icon',
+		type: AssetType.Icon,
+		endpoint: 'icons',
+		aspect: 1,
+		styles: ['official', 'custom'],
+		dimensions: ['', '1024x1024', '512x512', '256x256', '128x128'],
+		allDimensions: [],
+	},
 ];
+
+/** Formats each type accepts from SteamGridDB (icons are often real .ico files). */
+const MIMES: Record<AssetKind, string> = {
+	capsule: 'image/png,image/jpeg,image/webp',
+	header: 'image/png,image/jpeg,image/webp',
+	hero: 'image/png,image/jpeg,image/webp',
+	logo: 'image/png,image/webp',
+	icon: 'image/png,image/vnd.microsoft.icon',
+};
 
 export function assetDef(kind: AssetKind): AssetDef {
 	return ASSETS.find((a) => a.kind === kind)!;
@@ -76,7 +97,7 @@ export const DEFAULT_FILTERS: Filters = { style: '', dimension: '', nsfw: false,
 export function searchParams(def: AssetDef, f: Filters): Record<string, string> {
 	const p: Record<string, string> = {
 		types: 'static',
-		mimes: def.kind === 'logo' ? 'image/png,image/webp' : 'image/png,image/jpeg,image/webp',
+		mimes: MIMES[def.kind],
 		nsfw: f.nsfw ? 'any' : 'false',
 		humor: f.humor ? 'any' : 'false',
 		epilepsy: 'false',
