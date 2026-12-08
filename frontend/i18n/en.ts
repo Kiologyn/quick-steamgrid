@@ -37,6 +37,7 @@ export const en = {
 	'style.black': 'Black',
 	'style.custom': 'Custom',
 
+	'grid.steamIcon': 'Steam',
 	'grid.current': 'Current',
 	'grid.default': 'Steam default',
 	'grid.count': '{shown} of {total}',
@@ -46,7 +47,7 @@ export const en = {
 	'grid.resetFilters': 'Reset filters',
 
 	'footer.nothing': 'Pick an image',
-	'footer.selected': '{width}×{height} · {style} · by {author}',
+	'footer.author': 'by {author}',
 	'footer.apply': 'Apply',
 	'footer.applying': 'Applying…',
 	'footer.reset': 'Reset to default',
@@ -85,6 +86,8 @@ export const en = {
 	'settings.language.auto': 'As in Steam',
 	'settings.searchDefaults': 'Search',
 	'settings.nsfw': 'Show adult images',
+	'settings.deepIcons': 'Replace icons in Steam files too',
+	'settings.deepIcons.description': 'For Steam games: also writes the icon into the Steam cache and the .ico of Windows shortcuts, so it shows without the plugin and on the desktop. Steam may restore its files; the plugin rewrites them at start. Turning this off gives Steam its files back.',
 	'settings.humor': 'Show humor images',
 	'settings.about': 'Open the artwork window from a game’s context menu: “{item}”.',
 

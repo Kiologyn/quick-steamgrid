@@ -33,6 +33,13 @@ export interface SgdbImage {
 	author?: string;
 }
 
+export interface IconEntry {
+	v: number;
+	kind: 'game' | 'shortcut';
+	/** Deep mode: Steam's files replaced for this game. */
+	deep?: { icon_hash?: string; clienticon?: string };
+}
+
 export interface ImagePage {
 	images: SgdbImage[];
 	page: number;
@@ -46,6 +53,7 @@ export interface Settings {
 	language: 'auto' | 'ru' | 'en';
 	nsfw: boolean;
 	humor: boolean;
+	deepIcons: boolean;
 	games: Record<string, SgdbGame>;
 }
 
@@ -80,13 +88,13 @@ export const api = {
 	async settings(): Promise<Settings> {
 		const s = await call<Settings & { ok?: false }>(backend.settings_get());
 		const games = s && typeof s.games === 'object' && !Array.isArray(s.games) ? s.games : {};
-		return { hasKey: !!s?.hasKey, keyHint: s?.keyHint, language: s?.language ?? 'auto', nsfw: !!s?.nsfw, humor: !!s?.humor, games };
+		return { hasKey: !!s?.hasKey, keyHint: s?.keyHint, language: s?.language ?? 'auto', nsfw: !!s?.nsfw, humor: !!s?.humor, deepIcons: !!s?.deepIcons, games };
 	},
 
 	setSetting: (name: string, value: unknown) => call<Result<{ settings: Settings }>>(backend.settings_set(name, JSON.stringify(value))),
 
-	async icons(): Promise<Result<{ icons: Record<string, { v: number; kind: 'game' | 'shortcut' }> }>> {
-		const r = await call<Result<{ icons: Record<string, { v: number; kind: 'game' | 'shortcut' }> }>>(backend.icons_get());
+	async icons(): Promise<Result<{ icons: Record<string, IconEntry> }>> {
+		const r = await call<Result<{ icons: Record<string, IconEntry> }>>(backend.icons_get());
 		return r.ok ? { ...r, icons: r.icons && typeof r.icons === 'object' && !Array.isArray(r.icons) ? r.icons : {} } : r;
 	},
 
@@ -96,6 +104,14 @@ export const api = {
 		call<Result<{ v: number; path: string }>>(backend.icon_set_shortcut(account, appid, icoB64)),
 
 	resetIcon: (account: string, appid: number) => call<Result<{ restore?: string }>>(backend.icon_reset(account, appid)),
+
+	/** Steam data SteamGridDB keeps for a Steam game: icon hashes, logo position. */
+	steamMeta: (appid: number) => call<Result<{ clienticon?: string; icon?: string; logo_position?: string }>>(backend.sgdb_steam_meta(appid)),
+
+	deepApply: (appid: number, iconHash: string, clienticon: string, pngB64: string, icoB64: string) =>
+		call<Result<{ placed: number }>>(backend.icon_deep_apply(appid, iconHash, clienticon, pngB64, icoB64)),
+
+	deepOff: (appid: number) => call<Result<{}>>(backend.icon_deep_off(appid)),
 
 	setGame: (appid: number, game: SgdbGame | null) => call<Result<{}>>(backend.settings_set_game(appid, JSON.stringify(game ? { id: game.id, name: game.name } : null))),
 };

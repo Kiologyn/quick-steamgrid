@@ -275,5 +275,78 @@ class Backend(unittest.TestCase):
         self.assertEqual(self.images.sniff(b"\x00\x00\x01\x00\x07\x00"), "image/x-icon")
 
 
+    # deep mode
+
+    H1, H2, CI = "a" * 40, "b" * 40, "c" * 40
+
+    def steam_file(self, *parts):
+        return os.path.join(self.tmp, *parts)
+
+    def write(self, path, data):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def read(self, path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    def game_with_icon(self, appid=10):
+        self.icons.set_game(self.ACCOUNT, appid, base64.b64encode(b"grid").decode())
+
+    def test_deep_places_files_and_reset_gives_originals_back(self):
+        cache = self.steam_file("appcache", "librarycache", "10", self.H1 + ".jpg")
+        ico = self.steam_file("steam", "games", self.CI + ".ico")
+        self.write(cache, b"steam-icon")  # the .ico did not exist before
+        self.game_with_icon()
+        r = self.icons.deep_apply(10, self.H1, self.CI, base64.b64encode(b"our-png").decode(), base64.b64encode(b"our-ico").decode())
+        self.assertEqual((r.ok, r.placed), (True, 2))
+        self.assertEqual((self.read(cache), self.read(ico)), (b"our-png", b"our-ico"))
+        self.icons.reset(self.ACCOUNT, 10)
+        self.assertEqual(self.read(cache), b"steam-icon")
+        self.assertFalse(os.path.exists(ico))
+        self.assertIsNone(self.registry(10))
+
+    def test_deep_check_rewrites_what_steam_restored(self):
+        cache = self.steam_file("appcache", "librarycache", "10", self.H1 + ".jpg")
+        self.write(cache, b"steam-icon")
+        self.game_with_icon()
+        self.icons.deep_apply(10, self.H1, "", base64.b64encode(b"our-png").decode(), "")
+        self.write(cache, b"steam-again")
+        self.assertEqual(self.icons.deep_check(), 1)
+        self.assertEqual(self.read(cache), b"our-png")
+        self.assertEqual(self.icons.deep_check(), 0)
+
+    def test_deep_follows_a_new_icon_hash_with_saved_copy(self):
+        old = self.steam_file("appcache", "librarycache", "10", self.H1 + ".jpg")
+        new = self.steam_file("appcache", "librarycache", "10", self.H2 + ".jpg")
+        self.write(old, b"old-steam")
+        self.game_with_icon()
+        self.icons.deep_apply(10, self.H1, "", base64.b64encode(b"our-png").decode(), "")
+        self.write(new, b"new-steam")
+        r = self.icons.deep_apply(10, self.H2, "", "", "")
+        self.assertEqual(r.placed, 1)
+        self.assertEqual((self.read(old), self.read(new)), (b"old-steam", b"our-png"))
+        self.assertEqual(self.registry(10).deep.icon_hash, self.H2)
+
+    def test_new_icon_keeps_deep_and_deep_off_keeps_icon(self):
+        cache = self.steam_file("appcache", "librarycache", "10", self.H1 + ".jpg")
+        self.write(cache, b"steam-icon")
+        self.game_with_icon()
+        self.icons.deep_apply(10, self.H1, "", base64.b64encode(b"our-png").decode(), "")
+        self.game_with_icon()  # another icon chosen
+        self.assertIsNotNone(self.registry(10).deep)
+        self.icons.deep_off(10)
+        self.assertEqual(self.read(cache), b"steam-icon")
+        self.assertIsNone(self.registry(10).deep)
+        self.assertEqual(self.registry(10).kind, "game")
+
+    def test_deep_needs_a_game_icon_and_real_hashes(self):
+        self.assertEqual(self.icons.deep_apply(99, self.H1, "", "eA==", "").error, "no_icon")
+        self.game_with_icon(11)
+        r = self.icons.deep_apply(11, "../../evil", "x", "eA==", "eA==")
+        self.assertEqual((r.ok, r.placed), (True, 0))
+
+
 if __name__ == "__main__":
     sys.exit(not unittest.main(exit=False).result.wasSuccessful())

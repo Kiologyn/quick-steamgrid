@@ -65,6 +65,19 @@ function sgdb_search(term)
 end
 
 ---@ffi
+---@param appid number Steam appid
+---@return string
+function sgdb_steam_meta(appid)
+    local r = sgdb.get("/games/steam/" .. math.floor(appid) .. "?platformdata=steam")
+    if not r.ok then return sgdb.result(r) end
+    local data = r.body.data or {}
+    local ext = data.external_platform_data or {}
+    local steam = type(ext.steam) == "table" and ext.steam[1] or {}
+    local m = type(steam.metadata) == "table" and steam.metadata or {}
+    return sgdb.result({ ok = true, clienticon = m.clienticon, icon = m.icon, logo_position = m.logo_position })
+end
+
+---@ffi
 ---@param kind string grids, heroes, logos or icons
 ---@param game_id number SteamGridDB game id
 ---@param params string JSON object of query parameters (styles, dimensions, nsfw, ...)
@@ -139,10 +152,28 @@ function icon_reset(account_id, appid)
     return json.encode(icons.reset(tostring(account_id), appid))
 end
 
+---@ffi
+---@param appid number Steam game appid with a custom icon
+---@param icon_hash string the game's icon_hash (library cache file)
+---@param clienticon string the game's clienticon (Windows shortcut .ico), may be empty
+---@param png_b64 string 256 px PNG, base64; empty keeps the saved one
+---@param ico_b64 string .ico, base64; empty keeps the saved one
+---@return string
+function icon_deep_apply(appid, icon_hash, clienticon, png_b64, ico_b64)
+    return json.encode(icons.deep_apply(appid, tostring(icon_hash or ""), tostring(clienticon or ""), png_b64, ico_b64))
+end
+
+---@ffi
+---@param appid number
+---@return string
+function icon_deep_off(appid)
+    return json.encode(icons.deep_off(appid))
+end
+
 -- Settings live in Millennium's plugin config. The API key never goes back to the
 -- frontend: it only learns whether one is saved and its last characters.
 
-local SETTINGS = { language = "string", nsfw = "boolean", humor = "boolean" }
+local SETTINGS = { language = "string", nsfw = "boolean", humor = "boolean", deepIcons = "boolean" }
 
 local function settings_view()
     local all = millennium.config.get_all() or {}
@@ -154,6 +185,7 @@ local function settings_view()
         language = all.language or "auto",
         nsfw = all.nsfw == true,
         humor = all.humor == true,
+        deepIcons = all.deepIcons == true,
         games = type(all.games) == "table" and all.games or {},
     }
 end
@@ -179,6 +211,10 @@ function settings_set(name, value)
     elseif SETTINGS[name] then
         if type(v) ~= SETTINGS[name] then return json.encode({ ok = false, error = "bad_value" }) end
         millennium.config.set(name, v)
+        if name == "deepIcons" and v == false then
+            -- Give Steam its own files back; the icons stay inside Steam.
+            for appid in pairs(icons.registry()) do icons.deep_off(appid) end
+        end
     else
         return json.encode({ ok = false, error = "unknown_setting" })
     end
@@ -208,6 +244,10 @@ local function on_load()
     logger:info("Quick SteamGrid loaded, Millennium " .. millennium.version())
     millennium.ready()
     pcall(images.clean_cache)
+    if millennium.config.get("deepIcons") == true then
+        local ok, fixed = pcall(icons.deep_check)
+        if ok and fixed > 0 then logger:info("Deep icons: restored " .. fixed .. " file(s) Steam replaced") end
+    end
 end
 
 local function on_unload()

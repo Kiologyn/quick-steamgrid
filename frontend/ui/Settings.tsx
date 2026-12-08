@@ -1,4 +1,5 @@
 import { Dropdown, Field, ToggleField } from 'millennium';
+import { deepForgetAll, deepPlaceAll } from '../core/icons';
 import { saveSetting, useSettings } from '../core/settings';
 import { t, useLanguage } from '../i18n';
 import { KeyField } from './KeyField';
@@ -25,6 +26,15 @@ export function SettingsPage() {
 			</Field>
 			<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
 			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
+			<ToggleField
+				label={t('settings.deepIcons')}
+				description={t('settings.deepIcons.description')}
+				checked={s.deepIcons}
+				onChange={async (v) => {
+					const r = await saveSetting('deepIcons', v);
+					if (r.ok) v ? deepPlaceAll() : deepForgetAll();
+				}}
+			/>
 		</>
 	);
 }

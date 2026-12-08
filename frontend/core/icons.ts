@@ -1,17 +1,16 @@
-import { api, downloadImage } from '../sgdb/api';
+import { api, downloadImage, type IconEntry } from '../sgdb/api';
 import { appStore, isShortcut, overview } from '../steam/app';
 import { accountId, gridIconURL, setIconOverride, setIconOverrides, setShortcutIcon, shortcutExe, steamIconURL } from '../steam/icons';
 import { ICO_SIZES, base64ToBytes, buildIco, bytesToBase64, fitSquare } from './ico';
+import { currentSettings, loadSettings } from './settings';
 
 // Icons: Steam games get an override inside the Steam UI (steam/icons.ts),
-// shortcuts get a real .ico through Steam's SetShortcutIcon.
-
-export interface IconEntry {
-	v: number;
-	kind: 'game' | 'shortcut';
-}
+// shortcuts get a real .ico through Steam's SetShortcutIcon. Deep mode (off by
+// default) also replaces Steam's own files of a Steam game: see backend/icons.lua.
 
 let registry: Record<string, IconEntry> = {};
+
+const log = (msg: string, e?: unknown) => console.warn(`[Quick SteamGrid] ${msg}`, e ?? '');
 
 /** Reads the registry and shows saved Steam-game icons. Called when the plugin loads. */
 export async function loadIcons() {
@@ -21,13 +20,15 @@ export async function loadIcons() {
 	const games = new Map<number, string>();
 	for (const [id, e] of Object.entries(registry)) if (e?.kind === 'game') games.set(Number(id), gridIconURL(id, e.v));
 	setIconOverrides(games);
+	await loadSettings();
+	if (currentSettings()?.deepIcons) followIconHashes();
 }
 
 export const hasCustomIcon = (appid: number) => !!registry[String(appid)];
 
-async function decode(url: string): Promise<ImageBitmap> {
-	const { b64, mime } = await downloadImage(url);
-	const blob = new Blob([base64ToBytes(b64)], { type: mime });
+// --- Images --------------------------------------------------------------------
+
+async function decodeBlob(blob: Blob): Promise<ImageBitmap> {
 	try {
 		return await createImageBitmap(blob);
 	} catch {
@@ -44,6 +45,11 @@ async function decode(url: string): Promise<ImageBitmap> {
 	}
 }
 
+async function decode(url: string): Promise<ImageBitmap> {
+	const { b64, mime } = await downloadImage(url);
+	return decodeBlob(new Blob([base64ToBytes(b64)], { type: mime }));
+}
+
 function squarePng(image: ImageBitmap, size: number): Promise<Uint8Array> {
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = size;
@@ -56,12 +62,101 @@ function squarePng(image: ImageBitmap, size: number): Promise<Uint8Array> {
 	);
 }
 
+async function icoOf(image: ImageBitmap): Promise<Uint8Array> {
+	return buildIco(await Promise.all(ICO_SIZES.map(async (size) => ({ size, png: await squarePng(image, size) }))));
+}
+
+// --- Steam's data on a game ------------------------------------------------------
+
+const metas = new Map<number, Promise<{ clienticon?: string }>>();
+
+/** Steam's icon hashes for a Steam game, from SteamGridDB ({} when unknown). */
+function steamMeta(appid: number): Promise<{ clienticon?: string }> {
+	if (!metas.has(appid)) {
+		metas.set(
+			appid,
+			api.steamMeta(appid).then((r) => {
+				if (!r.ok) metas.delete(appid); // try again next time
+				return r.ok ? { clienticon: r.clienticon } : {};
+			}),
+		);
+	}
+	return metas.get(appid)!;
+}
+
+/** Steam's own icon of a Steam game in its best size (the .ico Windows shortcuts use). */
+export async function steamHdIconURL(appid: number): Promise<string | null> {
+	if (isShortcut(appid)) return null;
+	const { clienticon } = await steamMeta(appid);
+	return clienticon && /^[0-9a-f]{40}$/i.test(clienticon)
+		? `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${appid}/${clienticon}.ico`
+		: null;
+}
+
+// --- Deep mode -------------------------------------------------------------------
+
+/** Replaces Steam's own icon files of a Steam game with `image`. */
+async function placeDeep(appid: number, image: ImageBitmap) {
+	const iconHash = String(overview(appid)?.icon_hash ?? '');
+	const { clienticon = '' } = await steamMeta(appid);
+	const [png, ico] = await Promise.all([squarePng(image, 256), icoOf(image)]);
+	const r = await api.deepApply(appid, iconHash, clienticon, bytesToBase64(png), bytesToBase64(ico));
+	if (!r.ok) throw new Error(r.error);
+	const e = registry[String(appid)];
+	if (e) e.deep = { icon_hash: iconHash || undefined, clienticon: clienticon || undefined };
+}
+
+/** Deep mode was turned on: place every Steam-game icon already set. */
+export async function deepPlaceAll() {
+	for (const [id, e] of Object.entries(registry)) {
+		if (e.kind !== 'game') continue;
+		try {
+			const blob = await (await fetch(gridIconURL(id, e.v))).blob();
+			const image = await decodeBlob(blob);
+			try {
+				await placeDeep(Number(id), image);
+			} finally {
+				image.close();
+			}
+		} catch (err) {
+			log(`deep icon for ${id} failed`, err);
+		}
+	}
+}
+
+/** Deep mode was turned off: the backend gave Steam its files back. */
+export function deepForgetAll() {
+	for (const e of Object.values(registry)) delete e.deep;
+}
+
+/**
+ * After a game update its icon_hash may change and Steam caches the icon under a
+ * new name: move our file there. Waits for the library to load.
+ */
+function followIconHashes() {
+	const pending = Object.entries(registry).filter(([, e]) => e.kind === 'game' && e.deep);
+	if (!pending.length) return;
+	let tries = 0;
+	const timer = setInterval(async () => {
+		if (!overview(Number(pending[0][0])) && ++tries < 60) return;
+		clearInterval(timer);
+		for (const [id, e] of pending) {
+			const hash = overview(Number(id))?.icon_hash;
+			if (!hash || hash === e.deep?.icon_hash) continue;
+			const r = await api.deepApply(Number(id), hash, e.deep?.clienticon ?? '', '', '');
+			if (r.ok) e.deep = { ...e.deep, icon_hash: hash };
+			else log(`deep icon for ${id} not moved`, r.error);
+		}
+	}, 1000);
+}
+
+// --- Apply and reset ------------------------------------------------------------
+
 export async function applyIcon(appid: number, url: string) {
 	const image = await decode(url);
 	try {
 		if (isShortcut(appid)) {
-			const frames = await Promise.all(ICO_SIZES.map(async (size) => ({ size, png: await squarePng(image, size) })));
-			const r = await api.setShortcutIcon(accountId(), appid, bytesToBase64(buildIco(frames)));
+			const r = await api.setShortcutIcon(accountId(), appid, bytesToBase64(await icoOf(image)));
 			if (!r.ok) throw new Error(r.error);
 			setShortcutIcon(appid, r.path);
 			registry[String(appid)] = { v: r.v, kind: 'shortcut' };
@@ -69,8 +164,10 @@ export async function applyIcon(appid: number, url: string) {
 			const png = await squarePng(image, 256);
 			const r = await api.setGameIcon(accountId(), appid, bytesToBase64(png));
 			if (!r.ok) throw new Error(r.error);
-			registry[String(appid)] = { v: r.v, kind: 'game' };
+			registry[String(appid)] = { ...registry[String(appid)], v: r.v, kind: 'game' };
 			setIconOverride(appid, gridIconURL(appid, r.v));
+			// The icon is set either way; deep mode is extra.
+			if (currentSettings()?.deepIcons) await placeDeep(appid, image).catch((e) => log('deep icon failed', e));
 		}
 	} finally {
 		image.close();

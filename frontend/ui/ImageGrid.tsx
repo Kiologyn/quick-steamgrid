@@ -73,6 +73,7 @@ export function ImageGrid({
 	onApply,
 	onResetFilters,
 	focusRequest,
+	extra = [],
 }: {
 	def: AssetDef;
 	gameId: number;
@@ -84,6 +85,8 @@ export function ImageGrid({
 	onResetFilters: () => void;
 	/** Changes when the focus should move onto the selected card (after LB/RB). */
 	focusRequest: number;
+	/** Cards shown right after "Current" (e.g. Steam's own icon), with their label. */
+	extra?: { image: SgdbImage; label: string }[];
 }) {
 	const [images, setImages] = useState<SgdbImage[]>([]);
 	const [total, setTotal] = useState(0);
@@ -155,6 +158,13 @@ export function ImageGrid({
 						{current.url && <RemoteImage src={current.url} style={fit(logo)} />}
 					</div>
 				</Card>
+				{extra.map(({ image, label }) => (
+					<Card key={`extra-${image.id}`} aspect={def.aspect} selected={selected?.id === image.id} onSelect={() => onSelect(image)} onApply={() => onApply(image)} label={label}>
+						<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
+							<RemoteImage src={image.thumb || image.url} style={fit(logo)} />
+						</div>
+					</Card>
+				))}
 				{images.map((img) => (
 					<Card key={img.id} aspect={def.aspect} selected={selected?.id === img.id} onSelect={() => onSelect(img)} onApply={() => onApply(img)}>
 						<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>

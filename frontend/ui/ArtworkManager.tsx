@@ -1,7 +1,7 @@
 import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { applyArtwork, currentArtwork, resetArtwork } from '../core/artwork';
-import { applyIcon, currentIcon, resetIcon } from '../core/icons';
+import { applyIcon, currentIcon, resetIcon, steamHdIconURL } from '../core/icons';
 import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
 import { saveGame, savedGame, useSettings } from '../core/settings';
 import { t, useLanguage, type Key } from '../i18n';
@@ -143,6 +143,23 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const icon = kind === 'icon';
 	const current = useMemo(() => (def.type === 4 ? currentIcon(appid) : currentArtwork(appid, def.type, shortcut)), [appid, icon, def.type, shortcut, version]);
 	const f = filters[kind] ?? defaults;
+
+	// Steam's own icon in its best size, as an extra card on the Icon tab.
+	const [steamIcon, setSteamIcon] = useState<SgdbImage | null>(null);
+	useEffect(() => {
+		let live = true;
+		if (icon && hasKey && !shortcut && !steamIcon)
+			steamHdIconURL(appid).then(
+				(url) =>
+					live &&
+					url &&
+					setSteamIcon({ id: -1, url, thumb: url, width: 0, height: 0, style: 'official', mime: 'image/x-icon', nsfw: false, humor: false, score: 0, upvotes: 0, downvotes: 0, author: 'Steam' }),
+			);
+		return () => {
+			live = false;
+		};
+	}, [icon, hasKey, shortcut, appid]);
+	const extra = icon && steamIcon ? [{ image: steamIcon, label: t('grid.steamIcon') }] : [];
 	const selected = selection[kind] ?? null;
 	const setSelected = (img: SgdbImage | null) => setSelection((all) => ({ ...all, [kind]: img }));
 
@@ -233,6 +250,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						gameId={game.game.id}
 						filters={f}
 						current={current}
+						extra={extra}
 						selected={selected}
 						onSelect={setSelected}
 						focusRequest={focusRequest}
@@ -273,12 +291,13 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						{status
 							? status.text
 							: selected
-							? t('footer.selected', {
-									width: selected.width,
-									height: selected.height,
-									style: t(`style.${selected.style}` as Key) || selected.style,
-									author: selected.author ?? '?',
-								})
+							? [
+									selected.width ? `${selected.width}×${selected.height}` : '',
+									t(`style.${selected.style}` as Key) || selected.style,
+									t('footer.author', { author: selected.author ?? '?' }),
+								]
+									.filter(Boolean)
+									.join(' · ')
 							: t('footer.nothing')}
 					</div>
 					<DialogButton style={{ width: 'auto' }} disabled={busy || !current.custom} onClick={reset}>

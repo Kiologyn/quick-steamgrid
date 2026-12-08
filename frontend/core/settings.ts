@@ -27,7 +27,10 @@ export function useSettings(): Settings | null {
 	);
 }
 
-export async function saveSetting(name: 'sgdbKey' | 'language' | 'nsfw' | 'humor', value: unknown) {
+/** The settings outside React (null until loaded). */
+export const currentSettings = () => state;
+
+export async function saveSetting(name: 'sgdbKey' | 'language' | 'nsfw' | 'humor' | 'deepIcons', value: unknown) {
 	const r = await api.setSetting(name, value);
 	if (r.ok) publish({ ...r.settings, games: state?.games ?? {} });
 	return r;

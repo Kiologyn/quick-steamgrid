@@ -37,6 +37,7 @@ export const ru: Record<Key, string> = {
 	'style.black': 'Чёрный',
 	'style.custom': 'Свой',
 
+	'grid.steamIcon': 'Steam',
 	'grid.current': 'Сейчас',
 	'grid.default': 'Стандартная Steam',
 	'grid.count': '{shown} из {total}',
@@ -46,7 +47,7 @@ export const ru: Record<Key, string> = {
 	'grid.resetFilters': 'Сбросить фильтры',
 
 	'footer.nothing': 'Выберите картинку',
-	'footer.selected': '{width}×{height} · {style} · автор {author}',
+	'footer.author': 'автор {author}',
 	'footer.apply': 'Применить',
 	'footer.applying': 'Применяю…',
 	'footer.reset': 'Вернуть стандартную',
@@ -85,6 +86,8 @@ export const ru: Record<Key, string> = {
 	'settings.language.auto': 'Как в Steam',
 	'settings.searchDefaults': 'Поиск',
 	'settings.nsfw': 'Показывать картинки 18+',
+	'settings.deepIcons': 'Менять иконки и в файлах Steam',
+	'settings.deepIcons.description': 'Для игр Steam: иконка записывается ещё и в кэш Steam и в .ico ярлыков Windows — видна без плагина и на рабочем столе. Steam может вернуть свои файлы, плагин перезаписывает их при запуске. Если выключить, Steam получит свои файлы обратно.',
 	'settings.humor': 'Показывать юмористические картинки',
 	'settings.about': 'Окно оформления открывается из меню игры: «{item}».',
 

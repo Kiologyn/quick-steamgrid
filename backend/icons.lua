@@ -148,7 +148,9 @@ function M.set_game(account_id, appid, b64)
     end
     local r = M.registry()
     local v = utils.time_ms()
-    r[key(appid)] = { v = v, kind = "game" }
+    local old = r[key(appid)]
+    -- Keep the deep placement: the frontend re-applies it with the new image.
+    r[key(appid)] = { v = v, kind = "game", deep = type(old) == "table" and old.deep or nil }
     save_registry(r)
     return { ok = true, v = v }
 end
@@ -181,12 +183,136 @@ function M.set_shortcut(account_id, appid, b64)
     return { ok = true, v = v, path = path }
 end
 
+-- Deep mode (off by default) -----------------------------------------------------
+-- Also replaces Steam's own files for a Steam game, so the icon shows without the
+-- plugin too: the library cache (appcache/librarycache/{appid}/{icon_hash}.jpg) and
+-- the .ico Windows shortcuts of the game use (steam/games/{clienticon}.ico).
+-- Steam may put its file back, so deep_check rewrites ours when the plugin loads.
+-- The originals are kept and restored on reset.
+
+local function is_hash(s)
+    return type(s) == "string" and #s == 40 and s:match("^%x+$") ~= nil
+end
+
+local function deep_dir(appid)
+    return plugin_dir("deep", key(appid))
+end
+
+local function deep_targets(appid, icon_hash, clienticon)
+    local steam = millennium.steam_path()
+    local list = {}
+    if is_hash(icon_hash) then
+        table.insert(list, {
+            target = fs.join(steam, "appcache", "librarycache", key(appid), icon_hash .. ".jpg"),
+            ours = "icon.png",
+            backup = "orig-" .. icon_hash .. ".jpg",
+        })
+    end
+    if is_hash(clienticon) then
+        table.insert(list, {
+            target = fs.join(steam, "steam", "games", clienticon .. ".ico"),
+            ours = "icon.ico",
+            backup = "orig-" .. clienticon .. ".ico",
+        })
+    end
+    return list
+end
+
+--- Puts Steam's originals back and forgets the deep files of an entry.
+local function deep_undo(appid, entry)
+    if type(entry) ~= "table" or type(entry.deep) ~= "table" then return end
+    local dir = deep_dir(appid)
+    for _, f in ipairs(entry.deep.files or {}) do
+        local orig = f.backup and read_binary(fs.join(dir, f.backup))
+        if orig then write_binary(f.target, orig) else os.remove(f.target) end
+    end
+    for _, e in ipairs(fs.list(dir) or {}) do
+        if e.is_file then os.remove(fs.join(dir, e.name)) end
+    end
+    entry.deep = nil
+end
+
+--- Saves our copies (when given) and places them over Steam's files.
+--- Empty b64 reuses the saved copies: used when the game's icon_hash changed.
+function M.deep_apply(appid, icon_hash, clienticon, png_b64, ico_b64)
+    local r = M.registry()
+    local entry = r[key(appid)]
+    if type(entry) ~= "table" or entry.kind ~= "game" then return { ok = false, error = "no_icon" } end
+    local dir = deep_dir(appid)
+    local copies = { ["icon.png"] = png_b64, ["icon.ico"] = ico_b64 }
+    -- Undo the old placement first (other hashes), keeping our copies.
+    if type(entry.deep) == "table" then
+        for _, f in ipairs(entry.deep.files or {}) do
+            local orig = f.backup and read_binary(fs.join(dir, f.backup))
+            if orig then write_binary(f.target, orig) else os.remove(f.target) end
+            if f.backup then os.remove(fs.join(dir, f.backup)) end
+        end
+    end
+    for name, b64 in pairs(copies) do
+        if type(b64) == "string" and b64 ~= "" then
+            local bytes = utils.base64_decode(b64)
+            if not bytes or #bytes == 0 or not write_binary(fs.join(dir, name), bytes) then
+                return { ok = false, error = "write_failed" }
+            end
+        end
+    end
+    local placed = {}
+    for _, t in ipairs(deep_targets(appid, icon_hash, clienticon)) do
+        local ours = read_binary(fs.join(dir, t.ours))
+        if ours then
+            local orig = read_binary(t.target)
+            if orig then
+                write_binary(fs.join(dir, t.backup), orig)
+            else
+                t.backup = nil
+                -- steam/games appears only with the first shortcut Steam makes.
+                local parent = t.target:match("^(.*)[/\\][^/\\]+$")
+                if parent and not fs.exists(parent) then fs.create_directories(parent) end
+            end
+            if write_binary(t.target, ours) then
+                table.insert(placed, { target = t.target, ours = t.ours, backup = t.backup })
+            end
+        end
+    end
+    entry.deep = { icon_hash = is_hash(icon_hash) and icon_hash or nil, clienticon = is_hash(clienticon) and clienticon or nil, files = placed }
+    r[key(appid)] = entry
+    save_registry(r)
+    return { ok = true, placed = #placed }
+end
+
+--- Rewrites our files where Steam put its own back. Returns how many were fixed.
+function M.deep_check()
+    local fixed = 0
+    for appid, entry in pairs(M.registry()) do
+        if type(entry) == "table" and type(entry.deep) == "table" then
+            local dir = deep_dir(appid)
+            for _, f in ipairs(entry.deep.files or {}) do
+                local ours = read_binary(fs.join(dir, f.ours))
+                if ours and read_binary(f.target) ~= ours and write_binary(f.target, ours) then
+                    fixed = fixed + 1
+                end
+            end
+        end
+    end
+    return fixed
+end
+
+--- Takes deep files of a game back without forgetting its custom icon.
+function M.deep_off(appid)
+    local r = M.registry()
+    local entry = r[key(appid)]
+    deep_undo(appid, entry)
+    if entry then r[key(appid)] = entry; save_registry(r) end
+    return { ok = true }
+end
+
 --- Forgets the custom icon. For a shortcut returns `restore`: the path to set back
 --- (its old icon, else its exe; "" if unknown).
 function M.reset(account_id, appid)
     local r = M.registry()
     local entry = r[key(appid)]
     local out = { ok = true }
+    deep_undo(appid, entry)
     if type(entry) == "table" and entry.kind == "shortcut" then
         local restore = entry.orig
         if not restore or restore == "" then restore = entry.exe end
