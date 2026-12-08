@@ -1,21 +1,33 @@
 import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { applyArtwork, currentArtwork, resetArtwork } from '../core/artwork';
-import { applyIcon, currentIcon, resetIcon, steamHdIconURL } from '../core/icons';
+import { ALL_KINDS, applyImage, applyOriginals, resetAll, resetImage, undoEntry, undoLast } from '../core/actions';
+import { currentArtwork } from '../core/artwork';
 import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
-import { saveGame, savedGame, useSettings } from '../core/settings';
+import { resolveGame } from '../core/games';
+import { currentIcon } from '../core/icons';
+import { findOriginals, type Originals } from '../core/originals';
+import { saveGame, useSettings } from '../core/settings';
+import { blobToDataUrl } from '../core/source';
 import { t, useLanguage, type Key } from '../i18n';
-import { api, type SgdbGame, type SgdbImage } from '../sgdb/api';
+import type { HistoryEntry, SgdbGame, SgdbImage } from '../sgdb/api';
 import { appName, isShortcut } from '../steam/app';
+import { DEFAULT_LOGO_POSITION, logoPosition, officialLogoPosition, saveLogoPosition, type LogoPosition } from '../steam/logo';
 import { ACCENT, Message, errorText } from './common';
 import { GamePicker } from './GamePicker';
+import { HistoryPanel } from './HistoryPanel';
 import { ImageGrid } from './ImageGrid';
 import { KeyField } from './KeyField';
+import { LogoEditor } from './LogoEditor';
+import { Preview, type PreviewImages } from './Preview';
 
 const BUMPER_LEFT = 5; // GamepadButton.BUMPER_LEFT
 const BUMPER_RIGHT = 6;
+const PREVIEW_KEY = 'quick-steamgrid.preview';
 
-type Status = { text: string; error?: boolean };
+/** Keeps the popup's title-bar drag area from swallowing clicks on controls under it. */
+const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
+
+type Status = { text: string; error?: boolean; undo?: boolean };
 
 /** A short message in the footer instead of a Steam notification; clears itself. */
 function useStatus() {
@@ -25,44 +37,40 @@ function useStatus() {
 	const show = (s: Status) => {
 		clearTimeout(timer.current);
 		setStatus(s);
-		timer.current = setTimeout(() => setStatus(null), s.error ? 8000 : 3000);
+		timer.current = setTimeout(() => setStatus(null), s.error ? 8000 : s.undo ? 10000 : 3000);
 	};
 	return [status, show] as const;
 }
 
 type GameState = { status: 'loading' } | { status: 'found'; game: SgdbGame } | { status: 'pick'; reason?: string } | { status: 'error'; error: string };
 
-/** Finds the SteamGridDB game: the saved choice, else by Steam ID, else the best name match. */
 function useSgdbGame(appid: number, hasKey: boolean) {
 	const [state, setState] = useState<GameState>({ status: 'loading' });
 	const [attempt, setAttempt] = useState(0);
 	useEffect(() => {
 		if (!hasKey) return undefined;
-		let cancelled = false;
-		const set = (s: GameState) => !cancelled && setState(s);
-		(async () => {
-			set({ status: 'loading' });
-			const saved = savedGame(appid);
-			if (saved) return set({ status: 'found', game: saved });
-			if (!isShortcut(appid)) {
-				const r = await api.gameForSteam(appid);
-				if (r.ok) return set({ status: 'found', game: r.game });
-				if (r.error !== 'not_found') return set({ status: 'error', error: r.error });
-			}
-			const s = await api.search(appName(appid));
-			if (!s.ok) return set({ status: 'error', error: s.error });
-			if (s.games.length) return set({ status: 'found', game: s.games[0] });
-			set({ status: 'pick', reason: t('game.notFound') });
-		})();
+		let live = true;
+		setState({ status: 'loading' });
+		resolveGame(appid).then((r) => {
+			if (!live) return;
+			if (r.ok) setState({ status: 'found', game: r.game });
+			else if (r.error === 'pick') setState({ status: 'pick', reason: t('game.notFound') });
+			else setState({ status: 'error', error: r.error });
+		});
 		return () => {
-			cancelled = true;
+			live = false;
 		};
 	}, [appid, hasKey, attempt]);
 	return { state, setState, retry: () => setAttempt((n) => n + 1) };
 }
 
-/** Keeps the popup's title-bar drag area from swallowing clicks on controls under it. */
-const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
+/** An image that does not come from SteamGridDB (official artwork, a local file). */
+function synthetic(id: number, url: string, author: string, style = 'custom'): SgdbImage {
+	return { id, url, thumb: url, width: 0, height: 0, style, mime: '', nsfw: false, humor: false, score: 0, upvotes: 0, downvotes: 0, author };
+}
+
+const ORIGINAL_ID = -1;
+const LOCAL_ID = -2;
 
 function Tabs({ active, onChange, children }: { active: AssetKind; onChange: (k: AssetKind) => void; children?: React.ReactNode }) {
 	return (
@@ -91,7 +99,7 @@ function Tabs({ active, onChange, children }: { active: AssetKind; onChange: (k:
 	);
 }
 
-function FilterBar({ kind, filters, onChange }: { kind: AssetKind; filters: Filters; onChange: (f: Filters) => void }) {
+function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filters: Filters; onChange: (f: Filters) => void; onFile: () => void }) {
 	const def = assetDef(kind);
 	const styles = [{ data: '', label: t('filter.any') }, ...def.styles.map((s) => ({ data: s, label: t(`style.${s}` as Key) }))];
 	const sizes = def.dimensions.map((d) => ({ data: d, label: d ? d.replace('x', '×') : t('filter.any') }));
@@ -118,6 +126,11 @@ function FilterBar({ kind, filters, onChange }: { kind: AssetKind; filters: Filt
 				{label(t('filter.humor'))}
 				<Toggle value={filters.humor} onChange={(v) => onChange({ ...filters, humor: v })} />
 			</div>
+			<div style={{ flex: 1 }} />
+			<span style={{ color: '#8b929a', fontSize: 12 }}>{t('file.pasteHint')}</span>
+			<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} onClick={onFile}>
+				{t('file.choose')}
+			</DialogButton>
 		</Focusable>
 	);
 }
@@ -127,78 +140,171 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const settings = useSettings();
 	const hasKey = !!settings?.hasKey;
 	const { state: game, setState: setGame, retry } = useSgdbGame(appid, hasKey);
+	const shortcut = isShortcut(appid);
 	const [kind, setKind] = useState<AssetKind>('capsule');
 	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor }), [settings?.nsfw, settings?.humor]);
 	const [filters, setFilters] = useState<Partial<Record<AssetKind, Filters>>>({});
 	// The selection is kept per tab, so coming back to a tab keeps it.
 	const [selection, setSelection] = useState<Partial<Record<AssetKind, SgdbImage | null>>>({});
+	// undefined: nothing hovered; null: the "Current" card.
+	const [hovered, setHovered] = useState<SgdbImage | null | undefined>(undefined);
 	const [focusRequest, setFocusRequest] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [version, setVersion] = useState(0);
 	const [picking, setPicking] = useState(false);
+	const [showHistory, setShowHistory] = useState(false);
+	const [showPreview, setShowPreview] = useState(() => localStorage.getItem(PREVIEW_KEY) !== '0');
+	const [originals, setOriginals] = useState<Originals>({});
+	const [local, setLocal] = useState<Partial<Record<AssetKind, SgdbImage>>>({});
+	const [savedLogo, setSavedLogo] = useState<LogoPosition>(() => logoPosition(appid) ?? DEFAULT_LOGO_POSITION);
+	const [logoDraft, setLogoDraft] = useState<LogoPosition>(savedLogo);
 	const [status, showStatus] = useStatus();
+	const root = useRef<HTMLDivElement>(null);
+	const fileInput = useRef<HTMLInputElement>(null);
 
 	const def = assetDef(kind);
-	const shortcut = isShortcut(appid);
-	const icon = kind === 'icon';
-	const current = useMemo(() => (def.type === 4 ? currentIcon(appid) : currentArtwork(appid, def.type, shortcut)), [appid, icon, def.type, shortcut, version]);
 	const f = filters[kind] ?? defaults;
+	const selected = selection[kind] ?? null;
+	const gameId = game.status === 'found' ? game.game.id : 0;
+	const found = game.status === 'found' && hasKey && !picking;
+	const assetName = (k: AssetKind) => t(`asset.${k}` as Key);
 
-	// Steam's own icon in its best size, as an extra card on the Icon tab.
-	const [steamIcon, setSteamIcon] = useState<SgdbImage | null>(null);
+	const currents = useMemo(() => {
+		const out = {} as Record<AssetKind, { url: string | null; custom: boolean }>;
+		for (const k of ALL_KINDS) {
+			const type = assetDef(k).type;
+			out[k] = type === 4 ? currentIcon(appid) : currentArtwork(appid, type, shortcut);
+		}
+		return out;
+	}, [appid, shortcut, version]);
+	const current = currents[kind];
+
+	useEffect(() => setSelection({}), [gameId]);
+	useEffect(() => setHovered(undefined), [kind]);
+
 	useEffect(() => {
 		let live = true;
-		if (icon && hasKey && !shortcut && !steamIcon)
-			steamHdIconURL(appid).then(
-				(url) =>
-					live &&
-					url &&
-					setSteamIcon({ id: -1, url, thumb: url, width: 0, height: 0, style: 'official', mime: 'image/x-icon', nsfw: false, humor: false, score: 0, upvotes: 0, downvotes: 0, author: 'Steam' }),
-			);
+		if (hasKey && (gameId || !shortcut)) findOriginals(appid, gameId || undefined).then((o) => live && setOriginals(o));
 		return () => {
 			live = false;
 		};
-	}, [icon, hasKey, shortcut, appid]);
-	const extra = icon && steamIcon ? [{ image: steamIcon, label: t('grid.steamIcon') }] : [];
-	const selected = selection[kind] ?? null;
-	const setSelected = (img: SgdbImage | null) => setSelection((all) => ({ ...all, [kind]: img }));
+	}, [appid, gameId, hasKey, shortcut]);
 
-	useEffect(() => setSelection({}), [game.status === 'found' ? game.game.id : 0]);
+	const setSelected = (img: SgdbImage | null) => {
+		setSelection((all) => ({ ...all, [kind]: img }));
+		if (kind === 'logo' && img?.id === ORIGINAL_ID && originals.logo?.logoPosition) setLogoDraft(originals.logo.logoPosition);
+	};
 
-	const apply = async (img: SgdbImage) => {
+	// Official and local images come first in the grid.
+	const extra: { image: SgdbImage; label: string }[] = [];
+	const original = originals[kind];
+	if (original) {
+		const source = original.source === 'gog' ? 'GOG' : 'Steam';
+		extra.push({ image: synthetic(ORIGINAL_ID, original.url, source, 'official'), label: t('grid.original', { source }) });
+	}
+	if (local[kind]) extra.push({ image: local[kind]!, label: t('grid.yourFile') });
+
+	// --- Actions ------------------------------------------------------------------
+
+	const run = async (work: () => Promise<Status | null>) => {
 		setBusy(true);
 		try {
-			if (icon) await applyIcon(appid, img.url);
-			else await applyArtwork(appid, def.type, img.url);
-			showStatus({ text: t('status.applied', { asset: t(`asset.${kind}` as Key) }) });
+			const s = await work();
+			if (s) showStatus(s);
 		} catch (e) {
 			showStatus({ text: t('status.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }), error: true });
 		}
-		// Steam updates the custom image a moment after the call returns.
+		// Steam updates its data a moment after the calls return.
 		setTimeout(() => setVersion((v) => v + 1), 800);
 		setBusy(false);
 	};
 
-	const reset = async () => {
-		setBusy(true);
-		try {
-			if (icon) await resetIcon(appid);
-			else await resetArtwork(appid, def.type);
-			showStatus({ text: t('status.reset', { asset: t(`asset.${kind}` as Key) }) });
-		} catch (e) {
-			showStatus({ text: t('status.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }), error: true });
-		}
-		setTimeout(() => setVersion((v) => v + 1), 800);
-		setBusy(false);
+	const apply = (img: SgdbImage) =>
+		run(async () => {
+			const logoPos = kind === 'logo' && img.id === ORIGINAL_ID ? originals.logo?.logoPosition : undefined;
+			await applyImage(appid, kind, img.url, { logoPosition: logoPos });
+			if (logoPos) setSavedLogo(logoPos);
+			return { text: t('status.applied', { asset: assetName(kind) }), undo: true };
+		});
+
+	const reset = () =>
+		run(async () => {
+			await resetImage(appid, kind);
+			return { text: t('status.reset', { asset: assetName(kind) }), undo: true };
+		});
+
+	const undo = () =>
+		run(async () => {
+			const k = await undoLast(appid);
+			return { text: k ? t('status.undone', { asset: assetName(k) }) : t('status.nothingToUndo') };
+		});
+
+	const undoOne = (e: HistoryEntry) =>
+		run(async () => {
+			const k = await undoEntry(e);
+			return { text: t('status.undone', { asset: assetName(k) }) };
+		});
+
+	const setOfficial = () =>
+		run(async () => {
+			const done = await applyOriginals(appid, gameId || undefined);
+			const pos = officialLogoPosition(appid) ?? originals.logo?.logoPosition;
+			if (pos) setSavedLogo(pos);
+			return { text: done.length ? t('status.originals', { list: done.map(assetName).join(', ') }) : t('status.noOriginals') };
+		});
+
+	const resetEverything = () =>
+		run(async () => {
+			const done = await resetAll(appid);
+			return { text: done.length ? t('status.resetAll', { list: done.map(assetName).join(', ') }) : t('status.nothingCustom') };
+		});
+
+	const saveLogo = () =>
+		run(async () => {
+			await saveLogoPosition(appid, logoDraft);
+			setSavedLogo(logoDraft);
+			return { text: t('status.logoSaved') };
+		});
+
+	// --- Local files: the file dialog and Ctrl+V (Steam does not let files be dropped) ---
+
+	const takeLocal = async (blob: Blob | null, url?: string) => {
+		const src = blob ? await blobToDataUrl(blob) : url;
+		if (!src) return;
+		const img = synthetic(LOCAL_ID, src, t('grid.yourFile'));
+		setLocal((all) => ({ ...all, [kind]: img }));
+		setSelection((all) => ({ ...all, [kind]: img }));
 	};
 
-	const pick = (g: SgdbGame) => {
-		saveGame(appid, g);
-		setGame({ status: 'found', game: g });
-		setPicking(false);
-	};
-
-	const found = game.status === 'found' && hasKey && !picking;
+	useEffect(() => {
+		const doc = root.current?.ownerDocument;
+		if (!doc) return undefined;
+		const typing = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"]');
+		const onPaste = (e: ClipboardEvent) => {
+			if (typing(e) || !found) return;
+			const item = Array.from(e.clipboardData?.items ?? []).find((i) => i.type.startsWith('image/'));
+			const text = e.clipboardData?.getData('text/plain')?.trim() ?? '';
+			if (item) takeLocal(item.getAsFile());
+			else if (/^https:\/\/\S+$/i.test(text)) takeLocal(null, text);
+			else return;
+			e.preventDefault();
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (typing(e) || !found) return;
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+				e.preventDefault();
+				if (!busy) undo();
+			} else if (!e.ctrlKey && !e.altKey && !e.metaKey && /^[1-5]$/.test(e.key)) {
+				setKind(ASSETS[Number(e.key) - 1].kind);
+			}
+		};
+		doc.addEventListener('paste', onPaste);
+		doc.addEventListener('keydown', onKey);
+		return () => {
+			doc.removeEventListener('paste', onPaste);
+			doc.removeEventListener('keydown', onKey);
+		};
+	});
 
 	// LB / RB switch tabs, like Steam's own tabbed pages.
 	const onButtonDown = (e: CustomEvent<{ button: number }>) => {
@@ -211,7 +317,25 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		setFocusRequest((n) => n + 1);
 	};
 
-	const openPicker = () => setPicking(true);
+	const pick = (g: SgdbGame) => {
+		saveGame(appid, g);
+		setGame({ status: 'found', game: g });
+		setPicking(false);
+	};
+
+	const togglePreview = () => {
+		localStorage.setItem(PREVIEW_KEY, showPreview ? '0' : '1');
+		setShowPreview(!showPreview);
+	};
+
+	// --- Preview ------------------------------------------------------------------
+
+	const previewImages: PreviewImages = {};
+	for (const k of ALL_KINDS) previewImages[k] = currents[k].url;
+	const shown = hovered === undefined ? selected : hovered;
+	if (shown) previewImages[kind] = shown.url.startsWith('data:') ? shown.url : shown.thumb || shown.url;
+
+	// --- Layout -------------------------------------------------------------------
 
 	let body: React.ReactNode;
 	if (!settings) body = <SteamSpinner />;
@@ -239,20 +363,37 @@ export function ArtworkManager({ appid }: { appid: number }) {
 				</DialogButton>
 			</Message>
 		);
+	else if (showHistory)
+		body = (
+			<div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+				<HistoryPanel appid={appid} version={version} busy={busy} onUndo={undoOne} />
+			</div>
+		);
 	else
 		body = (
 			<>
-				<FilterBar kind={kind} filters={f} onChange={(nf) => setFilters((all) => ({ ...all, [kind]: nf }))} />
-					{icon && <div style={{ color: '#8b929a', fontSize: 12, paddingBottom: 8 }}>{t(shortcut ? 'icon.noteShortcut' : 'icon.noteGame')}</div>}
+				<FilterBar kind={kind} filters={f} onChange={(nf) => setFilters((all) => ({ ...all, [kind]: nf }))} onFile={() => fileInput.current?.click()} />
+				{kind === 'icon' && <div style={{ color: '#8b929a', fontSize: 12, paddingBottom: 8 }}>{t(shortcut ? 'icon.noteShortcut' : 'icon.noteGame')}</div>}
+				{kind === 'logo' && (
+					<LogoEditor
+						value={logoDraft}
+						onChange={setLogoDraft}
+						official={originals.logo?.logoPosition ?? officialLogoPosition(appid)}
+						onSave={saveLogo}
+						saved={JSON.stringify(logoDraft) === JSON.stringify(savedLogo)}
+						busy={busy}
+					/>
+				)}
 				<div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
 					<ImageGrid
 						def={def}
-						gameId={game.game.id}
+						gameId={gameId}
 						filters={f}
 						current={current}
 						extra={extra}
 						selected={selected}
 						onSelect={setSelected}
+						onHover={setHovered}
 						focusRequest={focusRequest}
 						onApply={apply}
 						onResetFilters={() => setFilters((all) => ({ ...all, [kind]: defaults }))}
@@ -261,49 +402,85 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			</>
 		);
 
+	const details = selected
+		? [
+				selected.width ? `${selected.width}×${selected.height}` : '',
+				t(`style.${selected.style}` as Key) || selected.style,
+				selected.author ? t('footer.author', { author: selected.author }) : '',
+				selected.upvotes || selected.downvotes ? `▲${selected.upvotes} ▼${selected.downvotes}` : '',
+			]
+				.filter(Boolean)
+				.join(' · ')
+		: t('footer.nothing');
+
 	return (
 		<Focusable
+			ref={root}
 			flow-children="column"
 			onButtonDown={onButtonDown}
 			actionDescriptionMap={found ? ({ [BUMPER_LEFT]: t('tabs.prev'), [BUMPER_RIGHT]: t('tabs.next') } as any) : undefined}
 			style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 4 }}
 		>
-			<div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
-				<div style={{ fontSize: 22, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
-			</div>
+			<input
+				ref={fileInput}
+				type="file"
+				accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico"
+				style={{ display: 'none' }}
+				onChange={(e) => {
+					const file = e.currentTarget.files?.[0];
+					e.currentTarget.value = '';
+					if (file) takeLocal(file);
+				}}
+			/>
+			<div style={{ fontSize: 22, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
 			{found && (
-				<Tabs active={kind} onChange={setKind}>
+				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end', ...NO_DRAG }}>
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} disabled={busy} onClick={setOfficial}>
+						{t('action.originals')}
+					</DialogButton>
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} disabled={busy} onClick={resetEverything}>
+						{t('action.resetAll')}
+					</DialogButton>
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} onClick={togglePreview}>
+						{showPreview ? t('action.hidePreview') : t('action.showPreview')}
+					</DialogButton>
+				</Focusable>
+			)}
+			{found && showPreview && <Preview images={previewImages} logoPosition={logoDraft} name={appName(appid)} active={kind} />}
+			{found && (
+				<Tabs
+					active={kind}
+					onChange={(k) => {
+						setKind(k);
+						setShowHistory(false);
+					}}
+				>
 					<span style={{ color: '#8b929a', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
 						{t('window.game')}: <span style={{ color: '#dfe3e6' }}>{game.game.name}</span>
 					</span>
-					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px', marginLeft: 8, marginBottom: 4 }} onClick={openPicker}>
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px', marginLeft: 8, marginBottom: 4 }} onClick={() => setPicking(true)}>
 						{t('window.changeGame')}
 					</DialogButton>
 				</Tabs>
 			)}
 			{body}
 			{found && (
-				<Focusable
-					flow-children="row"
-					style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}
-				>
-					<div style={{ flex: 1, minWidth: 0, color: status ? (status.error ? '#ff7b7b' : '#8fd18f') : '#8b929a', fontSize: 13 }}>
-						{status
-							? status.text
-							: selected
-							? [
-									selected.width ? `${selected.width}×${selected.height}` : '',
-									t(`style.${selected.style}` as Key) || selected.style,
-									t('footer.author', { author: selected.author ?? '?' }),
-								]
-									.filter(Boolean)
-									.join(' · ')
-							: t('footer.nothing')}
+				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+					<div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: status ? (status.error ? '#ff7b7b' : '#8fd18f') : '#8b929a' }}>
+						<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status ? status.text : details}</span>
+						{status?.undo && (
+							<DialogButton style={{ width: 'auto', minWidth: 0, padding: '2px 12px' }} disabled={busy} onClick={undo}>
+								{t('history.undo')}
+							</DialogButton>
+						)}
 					</div>
-					<DialogButton style={{ width: 'auto' }} disabled={busy || !current.custom} onClick={reset}>
+					<DialogButton style={{ width: 'auto' }} onClick={() => setShowHistory(!showHistory)}>
+						{showHistory ? t('history.close') : t('history.open')}
+					</DialogButton>
+					<DialogButton style={{ width: 'auto' }} disabled={busy || !current.custom || showHistory} onClick={reset}>
 						{t('footer.reset')}
 					</DialogButton>
-					<DialogButton style={{ width: 'auto', minWidth: 140 }} disabled={busy || !selected} onClick={() => selected && apply(selected)}>
+					<DialogButton style={{ width: 'auto', minWidth: 140 }} disabled={busy || !selected || showHistory} onClick={() => selected && apply(selected)}>
 						{busy ? t('footer.applying') : t('footer.apply')}
 					</DialogButton>
 				</Focusable>

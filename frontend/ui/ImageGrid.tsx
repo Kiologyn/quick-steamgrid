@@ -14,6 +14,7 @@ function Card({
 	onApply,
 	children,
 	label,
+	onHover,
 }: {
 	aspect: number;
 	selected: boolean;
@@ -21,11 +22,15 @@ function Card({
 	onApply?: () => void;
 	children: React.ReactNode;
 	label?: string;
+	/** Mouse over or gamepad focus: shown in the preview. */
+	onHover?: () => void;
 }) {
 	return (
 		<Focusable
 			data-qsg-card=""
 			data-qsg-selected={selected ? 'true' : undefined}
+			onMouseEnter={onHover}
+			onGamepadFocus={onHover}
 			onActivate={onSelect}
 			onClick={onSelect}
 			onDoubleClick={onApply}
@@ -74,6 +79,7 @@ export function ImageGrid({
 	onResetFilters,
 	focusRequest,
 	extra = [],
+	onHover,
 }: {
 	def: AssetDef;
 	gameId: number;
@@ -87,6 +93,8 @@ export function ImageGrid({
 	focusRequest: number;
 	/** Cards shown right after "Current" (e.g. Steam's own icon), with their label. */
 	extra?: { image: SgdbImage; label: string }[];
+	/** The card under the mouse or gamepad focus (null: the current image). */
+	onHover?: (img: SgdbImage | null) => void;
 }) {
 	const [images, setImages] = useState<SgdbImage[]>([]);
 	const [total, setTotal] = useState(0);
@@ -147,29 +155,37 @@ export function ImageGrid({
 
 	// Logos and icons are transparent: a mid-tone backdrop and no cropping.
 	const logo = def.kind === 'logo' || def.kind === 'icon';
+	const picture = (src: string) => (
+		<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
+			<RemoteImage src={src} style={fit(logo)} />
+		</div>
+	);
 	return (
-		<div ref={root}>
+		<div ref={root} onMouseLeave={() => onHover?.(null)}>
 			<Focusable
 				flow-children="grid"
 				style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD[def.kind]}px, 1fr))`, gap: 12, padding: 8 }}
 			>
-				<Card aspect={def.aspect} selected={selected === null} onSelect={() => onSelect(null)} label={current.custom ? t('grid.current') : t('grid.default')}>
-					<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
-						{current.url && <RemoteImage src={current.url} style={fit(logo)} />}
-					</div>
+				<Card
+					aspect={def.aspect}
+					selected={selected === null}
+					onSelect={() => onSelect(null)}
+					onHover={() => onHover?.(null)}
+					label={current.custom ? t('grid.current') : t('grid.default')}
+				>
+					{current.url ? picture(current.url) : <div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }} />}
 				</Card>
-				{extra.map(({ image, label }) => (
-					<Card key={`extra-${image.id}`} aspect={def.aspect} selected={selected?.id === image.id} onSelect={() => onSelect(image)} onApply={() => onApply(image)} label={label}>
-						<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
-							<RemoteImage src={image.thumb || image.url} style={fit(logo)} />
-						</div>
-					</Card>
-				))}
-				{images.map((img) => (
-					<Card key={img.id} aspect={def.aspect} selected={selected?.id === img.id} onSelect={() => onSelect(img)} onApply={() => onApply(img)}>
-						<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
-							<RemoteImage src={img.thumb || img.url} style={fit(logo)} />
-						</div>
+				{[...extra, ...images.map((image) => ({ image, label: '' }))].map(({ image, label }) => (
+					<Card
+						key={image.id}
+						aspect={def.aspect}
+						selected={selected?.id === image.id}
+						onSelect={() => onSelect(image)}
+						onApply={() => onApply(image)}
+						onHover={() => onHover?.(image)}
+						label={label || undefined}
+					>
+						{picture(image.thumb || image.url)}
 					</Card>
 				))}
 			</Focusable>

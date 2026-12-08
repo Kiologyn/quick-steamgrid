@@ -1,6 +1,6 @@
-import { downloadImage } from '../sgdb/api';
 import { SteamClient, appStore, overview } from '../steam/app';
 import type { AssetType } from './assets';
+import { loadSource, type ImageSource } from './source';
 
 // Applying and resetting artwork through Steam's own API (the same calls as
 // "Set custom artwork" in the library).
@@ -25,8 +25,8 @@ async function toSteamFormat(b64: string, mime: string): Promise<{ b64: string; 
 	return { b64: dataUrl.slice(dataUrl.indexOf(',') + 1), ext: 'png' };
 }
 
-export async function applyArtwork(appid: number, type: AssetType, url: string) {
-	const { b64, mime } = await downloadImage(url);
+export async function applyArtwork(appid: number, type: AssetType, src: ImageSource) {
+	const { b64, mime } = await loadSource(src);
 	const img = await toSteamFormat(b64, mime);
 	// A custom .jpg wins over a .png of the same type, so the old file goes first.
 	await SteamClient.Apps.ClearCustomArtworkForApp(appid, type);

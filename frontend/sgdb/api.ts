@@ -55,6 +55,8 @@ export interface Settings {
 	humor: boolean;
 	deepIcons: boolean;
 	games: Record<string, SgdbGame>;
+	/** Games left out of bulk operations (appid → true). */
+	skip: Record<string, boolean>;
 }
 
 async function call<T>(promise: Promise<unknown>): Promise<T> {
@@ -87,8 +89,17 @@ export const api = {
 
 	async settings(): Promise<Settings> {
 		const s = await call<Settings & { ok?: false }>(backend.settings_get());
-		const games = s && typeof s.games === 'object' && !Array.isArray(s.games) ? s.games : {};
-		return { hasKey: !!s?.hasKey, keyHint: s?.keyHint, language: s?.language ?? 'auto', nsfw: !!s?.nsfw, humor: !!s?.humor, deepIcons: !!s?.deepIcons, games };
+		const obj = <T>(v: unknown): Record<string, T> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, T>) : {});
+		return {
+			hasKey: !!s?.hasKey,
+			keyHint: s?.keyHint,
+			language: s?.language ?? 'auto',
+			nsfw: !!s?.nsfw,
+			humor: !!s?.humor,
+			deepIcons: !!s?.deepIcons,
+			games: obj<SgdbGame>(s?.games),
+			skip: obj<boolean>(s?.skip),
+		};
 	},
 
 	setSetting: (name: string, value: unknown) => call<Result<{ settings: Settings }>>(backend.settings_set(name, JSON.stringify(value))),
@@ -114,12 +125,75 @@ export const api = {
 	deepOff: (appid: number) => call<Result<{}>>(backend.icon_deep_off(appid)),
 
 	setGame: (appid: number, game: SgdbGame | null) => call<Result<{}>>(backend.settings_set_game(appid, JSON.stringify(game ? { id: game.id, name: game.name } : null))),
+
+	setSkip: (appid: number, skip: boolean) => call<Result<{}>>(backend.settings_set_skip(appid, skip)),
+
+	// Official artwork
+	originalsSteam: (appid: number) => call<Result<RawOriginals>>(backend.originals_steam(appid)),
+	originalsGog: (platform: string, id: string) => call<Result<RawOriginals>>(backend.originals_gog(platform, id)),
+	steamAppidOf: (gameId: number) => call<Result<{ appid: number }>>(backend.originals_steam_appid(gameId)),
+	shortcutInfo: (account: string, appid: number) => call<Result<{ exe: string; launch: string; icon: string; name: string }>>(backend.shortcut_info(account, appid)),
+
+	/** The best SteamGridDB image for many Steam games at once: appid → image. */
+	async bestForSteam(endpoint: string, appids: number[], params: Record<string, string>): Promise<Result<{ best: Record<string, SgdbImage> }>> {
+		const r = await call<Result<{ best: Record<string, SgdbImage> }>>(backend.sgdb_best_steam(endpoint, appids.join(','), JSON.stringify(params)));
+		return r.ok ? { ...r, best: r.best && !Array.isArray(r.best) ? r.best : {} } : r;
+	},
+
+	// History
+	historyBackup: (account: string, appid: number, type: number, run: string) => call<Result<{ id: string }>>(backend.history_backup(account, appid, type, run)),
+	async historyList(appid: number, run = ''): Promise<HistoryEntry[]> {
+		const r = await call<Result<{ entries: HistoryEntry[] }>>(backend.history_list(appid, run));
+		return r.ok ? list<HistoryEntry>(r.entries) : [];
+	},
+	historyTake: (id: string) => call<Result<{ entry: HistoryEntry; file?: Prepared | Fail }>>(backend.history_take(id)),
+	historyClear: () => call<Result<{}>>(backend.history_clear()),
+
+	// Data
+	dataExport: (account: string) => call<Result<{ path: string; name: string; files: number }>>(backend.data_export(account)),
+	async dataExports(): Promise<{ exports: string[]; folder: string }> {
+		const r = await call<Result<{ exports: string[]; folder: string }>>(backend.data_exports());
+		return r.ok ? { exports: list<string>(r.exports), folder: r.folder } : { exports: [], folder: '' };
+	},
+	dataImport: (account: string, name: string) => call<Result<{ files: number }>>(backend.data_import(account, name)),
+	cleanCache: () => call<Result<{ removed: number }>>(backend.data_clean_cache()),
 };
 
-/** Downloads an image through the backend and returns its base64 and MIME type. */
-export async function downloadImage(url: string): Promise<{ b64: string; mime: string }> {
-	const prep = await call<Result<{ id: string; size: number; mime: string; chunks: number }>>(backend.image_prepare(url));
-	if (!prep.ok) throw new Error(prep.error ?? 'backend');
+/** A file the backend serves in base64 chunks. */
+export interface Prepared {
+	ok: true;
+	error?: undefined;
+	id: string;
+	size: number;
+	mime: string;
+	chunks: number;
+}
+
+export interface HistoryEntry {
+	id: string;
+	appid: number;
+	/** Steam asset type 0–3, or 4 for the icon. */
+	type: number;
+	/** Unix seconds. */
+	at: number;
+	/** Set when a custom file was there before (it is kept for undo). */
+	ext?: string;
+	run?: string;
+}
+
+/** What the backend finds as official artwork (URLs). */
+export interface RawOriginals {
+	source: 'steam' | 'gog';
+	capsule?: string;
+	header?: string;
+	hero?: string;
+	logo?: string;
+	icon?: string;
+	logo_position?: { pinnedPosition: string; nWidthPct: number; nHeightPct: number };
+}
+
+/** Reads a prepared file in chunks; frees it in the backend afterwards. */
+export async function readPrepared(prep: Prepared): Promise<{ b64: string; mime: string }> {
 	try {
 		const parts: string[] = [];
 		for (let i = 0; i < prep.chunks; i++) {
@@ -131,4 +205,16 @@ export async function downloadImage(url: string): Promise<{ b64: string; mime: s
 	} finally {
 		backend.image_release(prep.id).catch(() => undefined);
 	}
+}
+
+/**
+ * An image as base64 and MIME type: data: URLs (local files) are read here,
+ * everything else is downloaded by the backend (CDNs refuse the Steam UI).
+ */
+export async function downloadImage(url: string): Promise<{ b64: string; mime: string }> {
+	const data = /^data:([^;,]+);base64,(.*)$/s.exec(url);
+	if (data) return { b64: data[2], mime: data[1] };
+	const prep = await call<Prepared | Fail>(backend.image_prepare(url));
+	if (!prep.ok) throw new Error(prep.error ?? 'backend');
+	return readPrepared(prep);
 }

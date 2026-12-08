@@ -1,8 +1,9 @@
-import { api, downloadImage, type IconEntry } from '../sgdb/api';
+import { api, type IconEntry } from '../sgdb/api';
 import { appStore, isShortcut, overview } from '../steam/app';
 import { accountId, gridIconURL, setIconOverride, setIconOverrides, setShortcutIcon, shortcutExe, steamIconURL } from '../steam/icons';
 import { ICO_SIZES, base64ToBytes, buildIco, bytesToBase64, fitSquare } from './ico';
 import { currentSettings, loadSettings } from './settings';
+import { loadSource, type ImageSource } from './source';
 
 // Icons: Steam games get an override inside the Steam UI (steam/icons.ts),
 // shortcuts get a real .ico through Steam's SetShortcutIcon. Deep mode (off by
@@ -45,8 +46,8 @@ async function decodeBlob(blob: Blob): Promise<ImageBitmap> {
 	}
 }
 
-async function decode(url: string): Promise<ImageBitmap> {
-	const { b64, mime } = await downloadImage(url);
+async function decode(src: ImageSource): Promise<ImageBitmap> {
+	const { b64, mime } = await loadSource(src);
 	return decodeBlob(new Blob([base64ToBytes(b64)], { type: mime }));
 }
 
@@ -82,15 +83,6 @@ function steamMeta(appid: number): Promise<{ clienticon?: string }> {
 		);
 	}
 	return metas.get(appid)!;
-}
-
-/** Steam's own icon of a Steam game in its best size (the .ico Windows shortcuts use). */
-export async function steamHdIconURL(appid: number): Promise<string | null> {
-	if (isShortcut(appid)) return null;
-	const { clienticon } = await steamMeta(appid);
-	return clienticon && /^[0-9a-f]{40}$/i.test(clienticon)
-		? `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${appid}/${clienticon}.ico`
-		: null;
 }
 
 // --- Deep mode -------------------------------------------------------------------
@@ -152,8 +144,8 @@ function followIconHashes() {
 
 // --- Apply and reset ------------------------------------------------------------
 
-export async function applyIcon(appid: number, url: string) {
-	const image = await decode(url);
+export async function applyIcon(appid: number, src: ImageSource) {
+	const image = await decode(src);
 	try {
 		if (isShortcut(appid)) {
 			const r = await api.setShortcutIcon(accountId(), appid, bytesToBase64(await icoOf(image)));
