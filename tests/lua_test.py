@@ -4,13 +4,14 @@ Run: python tests/lua_test.py
 """
 
 import base64
+import json
 import os
 import struct
 import sys
 import tempfile
 import unittest
 
-from lupa.luajit21 import LuaRuntime  # Millennium runs LuaJIT
+from lupa.luajit21 import LuaRuntime, lua_type  # Millennium runs LuaJIT
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND = os.path.join(ROOT, "backend").replace("\\", "/")
@@ -346,6 +347,121 @@ class Backend(unittest.TestCase):
         self.game_with_icon(11)
         r = self.icons.deep_apply(11, "../../evil", "x", "eA==", "eA==")
         self.assertEqual((r.ok, r.placed), (True, 0))
+
+
+    # real JSON for modules that store files
+
+    def lua_to_py(self, v):
+        if lua_type(v) != "table":
+            return v
+        keys = list(v.keys())
+        if keys and all(isinstance(k, int) for k in keys) and sorted(keys) == list(range(1, len(keys) + 1)):
+            return [self.lua_to_py(v[k]) for k in sorted(keys)]
+        return {str(k): self.lua_to_py(v[k]) for k in keys}
+
+    def py_to_lua(self, v):
+        if isinstance(v, dict):
+            return self.lua.table_from({k: self.py_to_lua(x) for k, x in v.items()})
+        if isinstance(v, list):
+            return self.lua.table_from([self.py_to_lua(x) for x in v])
+        return v
+
+    def real_json(self):
+        self.fakes.json.encode = lambda t: json.dumps(self.lua_to_py(t))
+        self.fakes.json.decode = lambda text: self.py_to_lua(json.loads(text))
+
+    # originals.lua
+
+    def test_store_item_assets_prefer_2x(self):
+        orig = self.lua.eval("require('originals')")
+        self.real_json()
+        item = self.py_to_lua({"assets": {
+            "asset_url_format": "steam/apps/620/${FILENAME}?t=1",
+            "library_capsule": "a/library_capsule.jpg", "library_capsule_2x": "a/library_capsule_2x.jpg",
+            "header": "b/header.jpg", "library_hero": "c/library_hero.jpg",
+            "community_icon": "f" * 40,
+        }})
+        a = orig.parse_store_item(item)
+        cdn = "https://shared.steamstatic.com/store_item_assets/steam/apps/620/"
+        self.assertEqual(a.capsule, cdn + "a/library_capsule_2x.jpg?t=1")
+        self.assertEqual(a.header, cdn + "b/header.jpg?t=1")
+        self.assertEqual(a.hero, cdn + "c/library_hero.jpg?t=1")
+        self.assertEqual(a.icon_hash, "f" * 40)
+        self.assertIsNone(orig.parse_store_item(self.py_to_lua({"id": 1})))
+
+    def test_logo_position_from_sgdb(self):
+        orig = self.lua.eval("require('originals')")
+        self.real_json()
+        p = orig.logo_position('{"pinned_position":"BottomLeft","width_pct":"35.5","height_pct":"88"}')
+        self.assertEqual((p.pinnedPosition, p.nWidthPct, p.nHeightPct), ("BottomLeft", 35.5, 88))
+        self.assertIsNone(orig.logo_position("nonsense"))
+
+    def test_gog_drops_images_that_repeat_the_cover(self):
+        orig = self.lua.eval("require('originals')")
+        fmt = lambda h: {"url_format": "https://images.gog.com/" + h + "{formatter}.{ext}?namespace=gamesdb"}
+        g = orig.parse_gog(self.py_to_lua({"game": {
+            "vertical_cover": fmt("cover"), "background": fmt("bg"), "horizontal_artwork": fmt("bg"),
+            "logo": fmt("cover"), "square_icon": fmt("icon"),
+        }}))
+        self.assertEqual(g.capsule, "https://images.gog.com/cover.jpg?namespace=gamesdb")
+        self.assertEqual(g.hero, "https://images.gog.com/bg.jpg?namespace=gamesdb")
+        self.assertIsNone(g.header)
+        self.assertIsNone(g.logo)
+        self.assertEqual(g.icon, "https://images.gog.com/icon.png?namespace=gamesdb")
+
+    # history.lua
+
+    def test_history_backs_up_and_takes_back(self):
+        self.real_json()
+        hist = self.lua.eval("require('history')")
+        self.write(self.user_file("grid", "620p.jpg"), b"old-cover")
+        a = hist.backup(self.ACCOUNT, 620, 0, "")
+        b = hist.backup(self.ACCOUNT, 620, 1, "run1")  # no hero before
+        self.assertTrue(a.ok and b.ok)
+        entries = hist.list(620, "")
+        self.assertEqual([entries[1].type, entries[2].type], [1, 0])  # newest first
+        self.assertEqual(len(hist.list(620, "run1")), 1)
+        t = hist.take(a.id)
+        self.assertEqual(t.entry.ext, "jpg")
+        self.assertEqual(self.read(t.entry.path), b"old-cover")
+        self.assertIsNone(hist.take(b.id).entry.path)
+        self.assertEqual(len(hist.list(0, "")), 0)
+
+    def test_history_keeps_a_limit(self):
+        self.real_json()
+        hist = self.lua.eval("require('history')")
+        hist.LIMIT = 3
+        for i in range(5):
+            self.fakes.now = i
+            hist.backup(self.ACCOUNT, i, 0, "")
+        self.assertEqual([e.appid for e in hist.list(0, "").values()], [4, 3, 2])
+
+    # data.lua
+
+    def test_artwork_file_names(self):
+        data = self.lua.eval("require('data')")
+        for name in ("620p.png", "620_hero.jpg", "620_logo.png", "620.jpg", "620.json", "620_icon.png"):
+            self.assertTrue(data.is_artwork_file(name), name)
+        for name in ("desktop.ini", "620p.png.tmp", "abc.png"):
+            self.assertFalse(data.is_artwork_file(name), name)
+
+    def test_export_then_import(self):
+        self.real_json()
+        data = self.lua.eval("require('data')")
+        self.write(self.user_file("grid", "620p.png"), b"cover")
+        self.write(self.user_file("grid", "notes.txt"), b"no")
+        self.fakes.millennium.config.store["games"] = self.py_to_lua({"620": {"id": 1, "name": "Portal 2"}})
+        e = data.export(self.ACCOUNT)
+        self.assertEqual((e.ok, e.files), (True, 1))
+        self.assertEqual(list(data.exports().values()), [e.name])
+        os.remove(self.user_file("grid", "620p.png"))
+        self.fakes.millennium.config.store["games"] = self.py_to_lua({"10": {"id": 2, "name": "X"}})
+        r = data["import"](self.ACCOUNT, e.name)  # "import" is a Python keyword
+        self.assertEqual((r.ok, r.files), (True, 1))
+        self.assertEqual(self.read(self.user_file("grid", "620p.png")), b"cover")
+        games = self.lua_to_py(self.fakes.millennium.config.store["games"])
+        self.assertEqual(sorted(games), ["10", "620"])
+        self.assertEqual(data["import"](self.ACCOUNT, "../evil").error, "bad_value")
 
 
 if __name__ == "__main__":

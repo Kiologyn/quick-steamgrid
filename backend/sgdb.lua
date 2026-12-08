@@ -70,9 +70,10 @@ function M.get(path, key_override, no_cache)
     end
 
     local ok_body, body = pcall(json.decode, res.body or "")
-    if res.status ~= 200 or not ok_body or type(body) ~= "table" or body.success == false then
+    -- 207: a request for several games at once (each has its own status inside).
+    if (res.status ~= 200 and res.status ~= 207) or not ok_body or type(body) ~= "table" or body.success == false then
         local detail = ok_body and type(body) == "table" and body.errors and table.concat(body.errors, "; ") or nil
-        local code = res.status == 200 and "bad_response" or M.error_code(res.status)
+        local code = (res.status == 200 or res.status == 207) and "bad_response" or M.error_code(res.status)
         return { ok = false, status = res.status, error = code, detail = detail }
     end
 

@@ -114,7 +114,7 @@ function M.shortcut(account_id, appid)
     local want = tonumber(appid)
     for _, sc in pairs(root.shortcuts) do
         if type(sc) == "table" and tonumber(sc.appid) == want then
-            return { icon = sc.icon or "", exe = (sc.exe or ""):gsub('^"(.*)"$', "%1") }
+            return { icon = sc.icon or "", exe = (sc.exe or ""):gsub('^"(.*)"$', "%1"), launch = sc.launchoptions or "", name = sc.appname or "" }
         end
     end
     return nil

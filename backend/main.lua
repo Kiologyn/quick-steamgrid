@@ -5,6 +5,10 @@ local utils      = require("utils")
 local sgdb       = require("sgdb")
 local images     = require("images")
 local icons      = require("icons")
+local originals  = require("originals")
+local history    = require("history")
+local data       = require("data")
+local web        = require("web")
 
 -- Functions marked ---@ffi are called from the frontend as backend.<name>(...).
 -- They return JSON strings; errors come back as data ({ ok = false, error = code }).
@@ -170,6 +174,141 @@ function icon_deep_off(appid)
     return json.encode(icons.deep_off(appid))
 end
 
+-- Official artwork (stage 3) ---------------------------------------------------
+
+---@ffi
+---@param appid number Steam appid
+---@return string
+function originals_steam(appid)
+    return json.encode(originals.steam(appid))
+end
+
+---@ffi
+---@param platform string steam, epic, gog, origin, uplay, battlenet, xboxone
+---@param id string the game's id on that platform
+---@return string
+function originals_gog(platform, id)
+    return json.encode(originals.gog(tostring(platform), tostring(id)))
+end
+
+---@ffi
+---@param game_id number SteamGridDB game id
+---@return string
+function originals_steam_appid(game_id)
+    local appid = originals.steam_appid_of(game_id)
+    return json.encode({ ok = appid ~= nil, appid = appid, error = appid == nil and "not_found" or nil })
+end
+
+---@ffi
+---@param account_id string
+---@param appid number shortcut appid
+---@return string
+function shortcut_info(account_id, appid)
+    local sc = icons.shortcut(tostring(account_id), appid)
+    if not sc then return json.encode({ ok = false, error = "not_found" }) end
+    sc.ok = true
+    return json.encode(sc)
+end
+
+---@ffi
+---@param kind string grids, heroes, logos or icons
+---@param appids string comma-separated Steam appids (one request)
+---@param params string JSON object of query parameters
+---@return string
+function sgdb_best_steam(kind, appids, params)
+    if not KINDS[kind] then return sgdb.result({ ok = false, error = "bad_kind" }) end
+    local ids = {}
+    for id in tostring(appids):gmatch("%d+") do table.insert(ids, id) end
+    if #ids == 0 then return sgdb.result({ ok = true, best = {} }) end
+    local ok, p = pcall(json.decode, params or "{}")
+    if not ok or type(p) ~= "table" then p = {} end
+    p.limit = nil
+    local r = sgdb.get("/" .. kind .. "/steam/" .. table.concat(ids, ",") .. "?" .. sgdb.query_string(p))
+    if not r.ok then
+        -- One unknown game answers 404 for the whole single-id request.
+        if r.error == "not_found" then return sgdb.result({ ok = true, best = {} }) end
+        return sgdb.result(r)
+    end
+    local best = {}
+    local list = r.body.data or {}
+    if #ids == 1 then list = { { success = true, data = list } } end
+    for i, item in ipairs(list) do
+        local images_ = type(item) == "table" and item.success and item.data
+        if type(images_) == "table" and images_[1] then best[ids[i]] = image_view(images_[1]) end
+    end
+    return sgdb.result({ ok = true, best = best })
+end
+
+-- History (undo) ----------------------------------------------------------------
+
+---@ffi
+---@param account_id string
+---@param appid number
+---@param asset_type number 0-3 Steam asset types, 4 the icon
+---@param run string bulk run id or ""
+---@return string
+function history_backup(account_id, appid, asset_type, run)
+    return json.encode(history.backup(tostring(account_id), appid, math.floor(asset_type), tostring(run or "")))
+end
+
+---@ffi
+---@param appid number 0 for all games
+---@param run string "" for all runs
+---@return string
+function history_list(appid, run)
+    return json.encode({ ok = true, entries = history.list(math.floor(appid or 0), tostring(run or "")) })
+end
+
+---@ffi
+---@param id string history entry id
+---@return string
+function history_take(id)
+    local r = history.take(tostring(id))
+    if r.ok and r.entry.path then
+        r.file = images.register(r.entry.path)
+        r.entry.path = nil
+    end
+    return json.encode(r)
+end
+
+---@ffi
+---@return string
+function history_clear()
+    history.clear()
+    return json.encode({ ok = true })
+end
+
+-- Data (stage 6) ------------------------------------------------------------------
+
+---@ffi
+---@param account_id string
+---@return string
+function data_export(account_id)
+    return json.encode(data.export(tostring(account_id)))
+end
+
+---@ffi
+---@return string
+function data_exports()
+    return json.encode({ ok = true, exports = data.exports(), folder = data.plugin_dir() })
+end
+
+---@ffi
+---@param account_id string
+---@param name string export folder name
+---@return string
+function data_import(account_id, name)
+    return json.encode(data.import(tostring(account_id), tostring(name)))
+end
+
+---@ffi
+---@return string
+function data_clean_cache()
+    sgdb.clear_cache()
+    web.clear_cache()
+    return json.encode(data.clean_cache())
+end
+
 -- Settings live in Millennium's plugin config. The API key never goes back to the
 -- frontend: it only learns whether one is saved and its last characters.
 
@@ -187,6 +326,7 @@ local function settings_view()
         humor = all.humor == true,
         deepIcons = all.deepIcons == true,
         games = type(all.games) == "table" and all.games or {},
+        skip = type(all.skip) == "table" and all.skip or {},
     }
 end
 
@@ -219,6 +359,18 @@ function settings_set(name, value)
         return json.encode({ ok = false, error = "unknown_setting" })
     end
     return json.encode({ ok = true, settings = settings_view() })
+end
+
+---@ffi
+---@param appid number
+---@param skip boolean true: leave the game out of bulk operations
+---@return string
+function settings_set_skip(appid, skip)
+    local list = millennium.config.get("skip")
+    if type(list) ~= "table" then list = {} end
+    list[tostring(math.floor(appid))] = skip == true or nil
+    millennium.config.set("skip", list)
+    return json.encode({ ok = true })
 end
 
 ---@ffi
