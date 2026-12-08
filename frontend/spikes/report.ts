@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 
 // Phase 0 report: every check writes its result here; the backend saves it to
-// Steam/millennium/config/quick-steamgrid/spike-report.json.
+// Steam/millennium/config/quick-steamgrid/spike-report-<time>.json.
 
 export const report: Record<string, unknown> = { started: new Date().toISOString() };
+
+// One file per Steam session, so a restart does not wipe the previous results.
+export const reportName = `spike-report-${(report.started as string).replace(/\D/g, '').slice(0, 14)}`;
 
 const listeners = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -11,7 +14,7 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleSave() {
 	clearTimeout(saveTimer);
 	saveTimer = setTimeout(() => {
-		backend.spike_save_report(JSON.stringify(report, null, 2)).catch((e: unknown) => console.error('[QSG] save report', e));
+		backend.spike_save_report(reportName, JSON.stringify(report, null, 2)).catch((e: unknown) => console.error('[QSG] save report', e));
 	}, 400);
 }
 

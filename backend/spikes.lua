@@ -211,10 +211,13 @@ function spike_shortcuts(account_id)
 end
 
 ---@ffi
+---@param name string file name, letters/digits/dash only
 ---@param text string
 ---@return string
-function spike_save_report(text)
-    local path = fs.join(data_dir(), "spike-report.json")
+function spike_save_report(name, text)
+    name = tostring(name):gsub("[^%w%-]", "")
+    if name == "" then name = "spike-report" end
+    local path = fs.join(data_dir(), name .. ".json")
     write_binary(path, text)
     return path
 end

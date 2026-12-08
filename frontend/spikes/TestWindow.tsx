@@ -1,6 +1,6 @@
 import { DialogButton, Dropdown, Focusable, ModalRoot, Router, Tabs, TextField, ToggleField, showModal } from 'millennium';
 import { useEffect, useRef, useState } from 'react';
-import { record } from './report';
+import { errorInfo, record } from './report';
 import { EUIMODE_GAMEPAD, overview, uiMode } from './steam';
 
 // Test window: Steam components next to our own grid, file picking and drag & drop.
@@ -136,11 +136,32 @@ export async function openTestWindow(appid: number) {
 		Router.Navigate(TEST_ROUTE);
 		return;
 	}
-	showModal(<TestModal appid={appid} />, undefined, {
-		strTitle: 'Quick SteamGrid — тест',
-		bForcePopOut: true,
-		popupWidth: 1000,
-		popupHeight: 720,
-		bHideMainWindowForPopouts: false,
-	});
+	// Without a parent Millennium looks the window up through findSP(), which
+	// fails on the current Steam (no "root_1_" nav tree), so pass it explicitly.
+	const { win, from } = parentWindow();
+	const fail = (e: unknown) => record('window_show_modal', { parent: from, ...errorInfo(e) });
+	try {
+		// Steam's showModal is async: its errors arrive as a rejected promise.
+		const res: any = showModal(<TestModal appid={appid} />, win, {
+			strTitle: 'Quick SteamGrid — тест',
+			bForcePopOut: true,
+			popupWidth: 1000,
+			popupHeight: 720,
+			bHideMainWindowForPopouts: false,
+		});
+		if (typeof res?.then === 'function') res.then(() => record('window_show_modal', { parent: from, ok: true }), fail);
+		else record('window_show_modal', { parent: from, ok: true });
+	} catch (e) {
+		fail(e);
+	}
+}
+
+/** The window Steam itself passes to showModal: the active Steam window, else the main one. */
+function parentWindow(): { win: Window; from: string } {
+	const w = window as any;
+	const active = w.SteamUIStore?.ActiveWindowInstance?.BrowserWindow;
+	if (active) return { win: active, from: 'ActiveWindowInstance' };
+	const main = w.g_PopupManager?.GetExistingPopup?.('SP Desktop_uid0')?.m_popup?.window;
+	if (main) return { win: main, from: 'SP Desktop_uid0' };
+	return { win: window, from: 'shared context window' };
 }

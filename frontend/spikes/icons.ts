@@ -5,7 +5,12 @@ import { SC, appStore, overview } from './steam';
 
 const overrides = new Map<number, string>();
 const calls = new Map<number, number>();
+// Every call of the two Steam functions, for any app: shows whether the library list uses them at all.
+const totals = { icon: 0, cached: 0 };
+const firstStack = new Map<number, string>();
 let unpatch: (() => void) | null = null;
+
+const shortStack = () => (new Error().stack ?? '').split('\n').slice(2, 7).map((s) => s.trim()).join(' | ');
 
 function owner(obj: any, name: string) {
 	for (let p = obj; p; p = Object.getPrototypeOf(p)) {
@@ -22,9 +27,13 @@ export function installIconOverride() {
 	if (!iconOwner) throw new Error('GetIconURLForApp not found');
 	const origIcon = iconOwner.GetIconURLForApp;
 	const origCached = cachedOwner?.GetCachedIconURLsForApp;
-	const hit = (id: number) => calls.set(id, (calls.get(id) ?? 0) + 1);
+	const hit = (id: number) => {
+		calls.set(id, (calls.get(id) ?? 0) + 1);
+		if (!firstStack.has(id)) firstStack.set(id, shortStack());
+	};
 
 	iconOwner.GetIconURLForApp = function (app: any) {
+		totals.icon++;
 		const url = overrides.get(app?.appid);
 		if (url) {
 			hit(app.appid);
@@ -34,6 +43,7 @@ export function installIconOverride() {
 	};
 	if (cachedOwner) {
 		cachedOwner.GetCachedIconURLsForApp = function (app: any) {
+			totals.cached++;
 			const url = overrides.get(app?.appid);
 			if (url) {
 				hit(app.appid);
@@ -112,19 +122,36 @@ function nudge(appid: number) {
 	const ov = overview(appid);
 	if (!ov) return 'no overview';
 	const hash = ov.icon_hash;
-	ov.icon_hash = `${hash}-qsg`;
+	try {
+		ov.icon_hash = `${hash}-qsg`;
+	} catch (e) {
+		return `set failed: ${String(e)}`;
+	}
+	const changed = ov.icon_hash !== hash;
 	setTimeout(() => {
 		ov.icon_hash = hash;
 	}, 60);
-	return 'nudged icon_hash';
+	return changed ? 'nudged icon_hash' : 'icon_hash did not change';
 }
 
 export function overrideIcon(appid: number, url: string, withNudge: boolean) {
 	const how = installIconOverride();
 	overrides.set(appid, url);
 	calls.set(appid, 0);
+	firstStack.delete(appid);
+	const before = { ...totals };
 	const nudged = withNudge ? nudge(appid) : 'no nudge';
-	setTimeout(() => record(`icon_override_${appid}`, { how, url: url.slice(0, 80), nudged, calls_after_3s: calls.get(appid) ?? 0 }), 3000);
+	setTimeout(
+		() =>
+			record(`icon_override_${appid}_${withNudge ? 'nudge' : 'plain'}`, {
+				how,
+				nudged,
+				calls_for_app_3s: calls.get(appid) ?? 0,
+				calls_any_app_3s: { icon: totals.icon - before.icon, cached: totals.cached - before.cached },
+				first_stack: firstStack.get(appid) ?? null,
+			}),
+		3000,
+	);
 }
 
 export function clearIconOverride(appid: number) {
@@ -142,21 +169,42 @@ export async function setTestShortcutIcon(appid: number) {
 	const ico = await makeIco();
 	const written = await callJson(backend.spike_write_b64(`shortcut-${appid}.ico`, toBase64(ico)));
 	if (written.error) throw new Error(written.error);
-	const before = appStore().GetIconURLForApp(overview(appid));
+	const before = String(appStore().GetIconURLForApp(overview(appid))).slice(0, 80);
 	SC.Apps.SetShortcutIcon(appid, written.path);
+	const refresh = refreshShortcutIcon(appid);
 	setTimeout(() => {
 		const ov = overview(appid);
 		record(`shortcut_icon_${appid}`, {
 			ico_bytes: ico.length,
 			written,
-			before: String(before).slice(0, 120),
-			after: String(appStore().GetIconURLForApp(ov)).slice(0, 120),
+			before,
+			after: String(appStore().GetIconURLForApp(ov)).slice(0, 80),
+			refresh,
 			icon_data_format: ov?.icon_data_format,
 		});
 	}, 2000);
 }
 
-export function restoreShortcutIcon(appid: number, original: string) {
-	SC.Apps.SetShortcutIcon(appid, original);
-	record(`shortcut_icon_${appid}_restored`, { original });
+/**
+ * Steam keeps the old icon_data until restart. With icon_data undefined,
+ * GetIconURLForApp asks the client again via RequestIconDataForApp.
+ */
+function refreshShortcutIcon(appid: number) {
+	const ov = overview(appid);
+	if (!ov) return 'no overview';
+	try {
+		ov.icon_data = undefined;
+		SC.Apps.RequestIconDataForApp(appid);
+		return 'icon_data cleared, requested';
+	} catch (e) {
+		return `refresh failed: ${String(e)}`;
+	}
+}
+
+/** An empty icon is ignored by SetShortcutIcon, so "back to the exe icon" means pointing at the exe. */
+export function restoreShortcutIcon(appid: number, original: string, exe: string) {
+	const target = original || exe.replace(/^"|"$/g, '');
+	SC.Apps.SetShortcutIcon(appid, target);
+	const refresh = refreshShortcutIcon(appid);
+	record(`shortcut_icon_${appid}_restored`, { original, target, refresh });
 }

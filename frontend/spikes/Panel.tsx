@@ -1,6 +1,6 @@
 import { DialogButton, Dropdown, Field } from 'millennium';
 import { useEffect, useState } from 'react';
-import { callJson, record, step, useReport } from './report';
+import { callJson, record, reportName, step, useReport } from './report';
 import { clearIconOverride, iconCallCounts, overrideIcon, restoreShortcutIcon, setTestShortcutIcon, testIconDataUrl } from './icons';
 import { openTestWindow } from './TestWindow';
 import { accountId, allApps, isOwnedGame, waitForApps } from './steam';
@@ -80,7 +80,7 @@ function useOwnedGames() {
 export function SpikePanel() {
 	const games = useOwnedGames();
 	const [picked, setPicked] = useState<number | null>(null);
-	const [shortcuts, setShortcuts] = useState<{ appid: number; name: string; icon: string }[]>([]);
+	const [shortcuts, setShortcuts] = useState<{ appid: number; name: string; icon: string; exe: string }[]>([]);
 	const [shortcut, setShortcut] = useState<number | null>(null);
 	const [busy, setBusy] = useState('');
 	const [path, setPath] = useState('');
@@ -93,7 +93,7 @@ export function SpikePanel() {
 			})
 			.catch((e) => record('shortcuts', { error: String(e) }));
 		callJson(backend.spike_ping('path'))
-			.then((r) => setPath(`${r.data_dir}/spike-report.json`))
+			.then((r) => setPath(`${r.data_dir}/${reportName}.json`))
 			.catch(() => undefined);
 	}, []);
 
@@ -155,7 +155,7 @@ export function SpikePanel() {
 					<DialogButton disabled={!sc} onClick={() => sc && run(`shortcut_${sc.appid}`, () => setTestShortcutIcon(sc.appid))}>
 						Поставить .ico
 					</DialogButton>
-					<DialogButton disabled={!sc} onClick={() => sc && restoreShortcutIcon(sc.appid, sc.icon)}>
+					<DialogButton disabled={!sc} onClick={() => sc && restoreShortcutIcon(sc.appid, sc.icon, sc.exe ?? '')}>
 						Вернуть
 					</DialogButton>
 				</div>
