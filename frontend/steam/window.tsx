@@ -1,14 +1,14 @@
 import { ModalRoot, Router, showModal } from 'millennium';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { EUIMODE_GAMEPAD, uiMode } from './app';
 
 // Desktop: a separate, resizable Steam popup window. Big Picture: a full-screen page.
 
 export const ROUTE = '/quick-steamgrid/artwork';
 
-// Millennium has no useParams, so the Big Picture page reads its appid from here.
-let pageAppid = 0;
-let renderPage: ((appid: number) => ReactNode) | null = null;
+// Millennium has no useParams, so the Big Picture page reads what to show from here.
+let pageContent: ReactNode = null;
+const pageListeners = new Set<() => void>();
 
 /** The window Steam itself passes to showModal: the active Steam window, else the main one. */
 function parentWindow(): Window {
@@ -71,16 +71,18 @@ function Stretch({ children }: { children: ReactNode }) {
 
 // Big Picture draws its header (~40px) and button legend (~40px) over the page.
 export function Page() {
-	return <div style={{ padding: '48px 24px 52px', height: '100vh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>{renderPage?.(pageAppid)}</div>;
+	const content = useSyncExternalStore(
+		(cb) => (pageListeners.add(cb), () => pageListeners.delete(cb)),
+		() => pageContent,
+	);
+	return <div style={{ padding: '48px 24px 52px', height: '100vh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>{content}</div>;
 }
 
-export function setPageRenderer(fn: (appid: number) => ReactNode) {
-	renderPage = fn;
-}
-
-export async function openWindow(appid: number, title: string, content: ReactNode) {
+/** Opens `content` in its own window on the desktop, or as a page in Big Picture. */
+export async function openWindow(title: string, content: ReactNode) {
 	if ((await uiMode()) === EUIMODE_GAMEPAD) {
-		pageAppid = appid;
+		pageContent = content;
+		pageListeners.forEach((l) => l());
 		Router.Navigate(ROUTE);
 		return;
 	}

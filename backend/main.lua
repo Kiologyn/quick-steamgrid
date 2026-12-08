@@ -184,6 +184,15 @@ function originals_steam(appid)
 end
 
 ---@ffi
+---@param appids string comma-separated Steam appids
+---@return string
+function steam_store_assets(appids)
+    local ids = {}
+    for id in tostring(appids):gmatch("%d+") do table.insert(ids, id) end
+    return json.encode({ ok = true, assets = originals.store_assets(ids) })
+end
+
+---@ffi
 ---@param platform string steam, epic, gog, origin, uplay, battlenet, xboxone
 ---@param id string the game's id on that platform
 ---@return string

@@ -130,6 +130,11 @@ export const api = {
 
 	// Official artwork
 	originalsSteam: (appid: number) => call<Result<RawOriginals>>(backend.originals_steam(appid)),
+	/** Which library assets Steam has for each game (appid → URLs; absent: none). */
+	async storeAssets(appids: number[]): Promise<Record<string, { capsule?: string; header?: string; hero?: string }>> {
+		const r = await call<Result<{ assets: Record<string, { capsule?: string; header?: string; hero?: string }> }>>(backend.steam_store_assets(appids.join(',')));
+		return r.ok && r.assets && !Array.isArray(r.assets) ? r.assets : {};
+	},
 	originalsGog: (platform: string, id: string) => call<Result<RawOriginals>>(backend.originals_gog(platform, id)),
 	steamAppidOf: (gameId: number) => call<Result<{ appid: number }>>(backend.originals_steam_appid(gameId)),
 	shortcutInfo: (account: string, appid: number) => call<Result<{ exe: string; launch: string; icon: string; name: string }>>(backend.shortcut_info(account, appid)),

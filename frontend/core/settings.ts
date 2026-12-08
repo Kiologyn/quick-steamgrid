@@ -32,7 +32,7 @@ export const currentSettings = () => state;
 
 export async function saveSetting(name: 'sgdbKey' | 'language' | 'nsfw' | 'humor' | 'deepIcons', value: unknown) {
 	const r = await api.setSetting(name, value);
-	if (r.ok) publish({ ...r.settings, games: state?.games ?? {} });
+	if (r.ok) publish({ ...r.settings, games: state?.games ?? {}, skip: state?.skip ?? {} });
 	return r;
 }
 
@@ -47,4 +47,18 @@ export async function saveGame(appid: number, game: SgdbGame | null) {
 	if (game) games[String(appid)] = { id: game.id, name: game.name };
 	else delete games[String(appid)];
 	publish({ ...state, games });
+}
+
+export const isSkipped = (appid: number) => !!state?.skip[String(appid)];
+
+/** Leaves a game out of bulk operations, or brings it back. */
+export async function saveSkip(appid: number, skip: boolean) {
+	const r = await api.setSkip(appid, skip);
+	if (r.ok && state) {
+		const next = { ...state.skip };
+		if (skip) next[String(appid)] = true;
+		else delete next[String(appid)];
+		publish({ ...state, skip: next });
+	}
+	return r;
 }
