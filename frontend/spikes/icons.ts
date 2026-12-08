@@ -1,3 +1,4 @@
+import { findModuleByExport } from 'millennium';
 import { callJson, record } from './report';
 import { SC, appStore, overview } from './steam';
 
@@ -141,17 +142,28 @@ export function overrideIcon(appid: number, url: string, withNudge: boolean) {
 	firstStack.delete(appid);
 	const before = { ...totals };
 	const nudged = withNudge ? nudge(appid) : 'no nudge';
-	setTimeout(
-		() =>
-			record(`icon_override_${appid}_${withNudge ? 'nudge' : 'plain'}`, {
-				how,
-				nudged,
-				calls_for_app_3s: calls.get(appid) ?? 0,
-				calls_any_app_3s: { icon: totals.icon - before.icon, cached: totals.cached - before.cached },
-				first_stack: firstStack.get(appid) ?? null,
-			}),
-		3000,
-	);
+	const key = `icon_override_${appid}_${withNudge ? 'nudge' : 'plain'}`;
+	const snapshot = (after: string) =>
+		record(`${key}_${after}`, {
+			how,
+			nudged,
+			store_is_ui_module: storeIsUiModule(),
+			calls_for_app: calls.get(appid) ?? 0,
+			calls_any_app: { icon: totals.icon - before.icon, cached: totals.cached - before.cached },
+			first_stack: firstStack.get(appid) ?? null,
+		});
+	// 3 s: did anything re-render by itself; 20 s: after the user scrolled or collapsed the list.
+	setTimeout(() => snapshot('3s'), 3000);
+	setTimeout(() => snapshot('20s'), 20000);
+}
+
+/** Whether window.appStore is the same object Steam's webpack modules export. */
+function storeIsUiModule() {
+	try {
+		return !!findModuleByExport((e: any) => e === appStore());
+	} catch (e) {
+		return String(e);
+	}
 }
 
 export function clearIconOverride(appid: number) {
@@ -203,8 +215,15 @@ function refreshShortcutIcon(appid: number) {
 
 /** An empty icon is ignored by SetShortcutIcon, so "back to the exe icon" means pointing at the exe. */
 export function restoreShortcutIcon(appid: number, original: string, exe: string) {
-	const target = original || exe.replace(/^"|"$/g, '');
+	// shortcuts.vdf is re-read on page open, so after a test it already points at our .ico.
+	const ours = /quick-steamgrid[\\/]+spike[\\/]/i.test(original);
+	const target = original && !ours ? original : exe.replace(/^"|"$/g, '');
+	const before = String(appStore().GetIconURLForApp(overview(appid))).slice(0, 60);
 	SC.Apps.SetShortcutIcon(appid, target);
 	const refresh = refreshShortcutIcon(appid);
-	record(`shortcut_icon_${appid}_restored`, { original, target, refresh });
+	setTimeout(() => {
+		const ov = overview(appid);
+		const after = String(appStore().GetIconURLForApp(ov)).slice(0, 60);
+		record(`shortcut_icon_${appid}_restored`, { original, target, refresh, before, after, changed: before !== after });
+	}, 2000);
 }

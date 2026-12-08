@@ -92,13 +92,41 @@ function Content({ appid }: { appid: number }) {
 	return (
 		<div ref={ref} style={{ minHeight: 560, display: 'flex', flexDirection: 'column' }}>
 			<div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Quick SteamGrid — тест · {overview(appid)?.display_name ?? appid}</div>
+			{/* Own tab bar: Steam's Tabs only showed a spinner in the popout window. */}
+			<Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+				{TABS.map((t) => (
+					<DialogButton
+						key={t.id}
+						onClick={() => (setTab(t.id), record('window_tab', { t: t.id }))}
+						style={{ width: 'auto', minWidth: 0, padding: '0 16px', opacity: tab === t.id ? 1 : 0.6 }}
+					>
+						{t.title}
+					</DialogButton>
+				))}
+			</Focusable>
+			{TABS.find((t) => t.id === tab)?.render()}
+		</div>
+	);
+}
+
+const TABS = [
+	{ id: 'grid', title: 'Сетка', render: () => <Grid /> },
+	{ id: 'controls', title: 'Элементы Steam', render: () => <Controls /> },
+	{ id: 'file', title: 'Файл', render: () => <FilePick /> },
+	{ id: 'steam-tabs', title: 'Вкладки Steam', render: () => <SteamTabsProbe /> },
+];
+
+/** Steam's own Tabs, isolated: the first run showed only a spinner with them. */
+function SteamTabsProbe() {
+	const [tab, setTab] = useState('a');
+	return (
+		<div style={{ height: 300 }}>
 			<Tabs
 				activeTab={tab}
-				onShowTab={(t) => (setTab(t), record('window_tab', { t }))}
+				onShowTab={setTab}
 				tabs={[
-					{ id: 'grid', title: 'Сетка', content: <Grid /> },
-					{ id: 'controls', title: 'Элементы Steam', content: <Controls /> },
-					{ id: 'file', title: 'Файл', content: <FilePick /> },
+					{ id: 'a', title: 'Первая', content: <div style={{ padding: 16 }}>Содержимое первой вкладки</div> },
+					{ id: 'b', title: 'Вторая', content: <div style={{ padding: 16 }}>Содержимое второй вкладки</div> },
 				]}
 			/>
 		</div>
