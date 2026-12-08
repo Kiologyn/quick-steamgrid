@@ -1,5 +1,6 @@
 import { definePlugin, routerHook } from 'millennium';
 import { noteFromLua, runAutoChecks } from './spikes/auto';
+import { startIconWatch } from './spikes/icons';
 import { installContextMenu } from './spikes/menu';
 import { SpikePanel } from './spikes/Panel';
 import { step } from './spikes/report';
@@ -20,6 +21,8 @@ const PluginIcon = () => (
 );
 
 export default definePlugin(() => {
+	// First, so the patch is in place before the library list renders.
+	step('icon_watch', () => (startIconWatch(), 'started'));
 	step('context_menu_install', () => {
 		installContextMenu((appid) => openTestWindow(appid));
 		return 'installed';

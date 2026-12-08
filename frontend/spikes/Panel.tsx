@@ -1,13 +1,14 @@
 import { DialogButton, Dropdown, Field } from 'millennium';
 import { useEffect, useState } from 'react';
 import { callJson, record, reportName, step, useReport } from './report';
-import { clearIconOverride, iconCallCounts, overrideIcon, restoreShortcutIcon, setTestShortcutIcon, testIconDataUrl } from './icons';
+import { clearIconOverride, domOverride, iconCallCounts, persistIconOverride, restoreShortcutIcon, setTestShortcutIcon, testIconDataUrl } from './icons';
 import { openTestWindow } from './TestWindow';
 import { accountId, allApps, isOwnedGame, waitForApps } from './steam';
 
 // Plugin page in Millennium settings: buttons for the checks that change something
 // visible, plus a live summary of the report.
 
+const VALHEIM = 892970;
 const SGDB_FULL_PNG = 'https://cdn2.steamgriddb.com/grid/7668636048c4fbe8df8ffb388679e933.png';
 
 // Millennium caps one IPC frame at 16 MB (plugin_ipc.h MAX_FRAME_SIZE); a bigger
@@ -102,7 +103,7 @@ export function SpikePanel() {
 		await step(key, fn);
 		setBusy('');
 	};
-	const id = picked ?? games[0]?.appid ?? 0;
+	const id = picked ?? games.find((g) => g.appid === VALHEIM)?.appid ?? games[0]?.appid ?? 0;
 	const game = games.find((g) => g.appid === id);
 	const sc = shortcuts.find((s) => s.appid === shortcut);
 
@@ -136,11 +137,11 @@ export function SpikePanel() {
 			</Field>
 			<Field
 				label={`Подменить иконку${game ? ` у «${game.name}»` : ''}`}
-				description="Нажмите «Без перерисовки», затем в течение 20 секунд сверните и разверните раздел списка слева, где эта игра, и откройте её страницу. Посмотрите, стала ли иконка розовой. Потом «Вернуть»."
+				description="«Через страницу» меняет картинку прямо в списке — посмотрите, стала ли иконка розовой. «После перезапуска» включает подмену при следующем запуске Steam: перезапустите Steam и посмотрите на иконку. «Вернуть» отменяет всё."
 			>
 				<div style={{ display: 'flex', gap: 8 }}>
-					<DialogButton disabled={!id} onClick={() => overrideIcon(id, testIconDataUrl(64), false)}>Без перерисовки</DialogButton>
-					<DialogButton disabled={!id} onClick={() => overrideIcon(id, testIconDataUrl(64), true)}>С перерисовкой</DialogButton>
+					<DialogButton disabled={!id} onClick={() => domOverride(id, testIconDataUrl(64))}>Через страницу</DialogButton>
+					<DialogButton disabled={!id} onClick={() => persistIconOverride(id)}>После перезапуска</DialogButton>
 					<DialogButton disabled={!id} onClick={() => (clearIconOverride(id), record('icon_calls', iconCallCounts()))}>Вернуть</DialogButton>
 				</div>
 			</Field>

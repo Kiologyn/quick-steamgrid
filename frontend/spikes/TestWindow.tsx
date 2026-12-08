@@ -1,4 +1,4 @@
-import { DialogButton, Dropdown, Focusable, ModalRoot, Router, Tabs, TextField, ToggleField, showModal } from 'millennium';
+import { DialogButton, Dropdown, Focusable, ModalRoot, Router, TextField, ToggleField, showModal } from 'millennium';
 import { useEffect, useRef, useState } from 'react';
 import { errorInfo, record } from './report';
 import { EUIMODE_GAMEPAD, overview, uiMode } from './steam';
@@ -46,7 +46,7 @@ function Controls() {
 				selectedOption={opt}
 				onChange={(o) => (setOpt(o.data), record('window_dropdown', { v: o.data }))}
 			/>
-			<TextField label="Поиск игры" value={text} onChange={(e) => setText(e.currentTarget.value)} />
+			<TextField label="Поиск игры" description="Введите что-нибудь — видно ли поле и текст?" bShowClearAction value={text} onChange={(e) => setText(e.currentTarget.value)} onBlur={() => record('window_text', { text })} />
 			<DialogButton onClick={() => record('window_button', { text })}>Кнопка Steam</DialogButton>
 		</div>
 	);
@@ -90,7 +90,8 @@ function Content({ appid }: { appid: number }) {
 		return () => win?.removeEventListener('resize', onResize);
 	}, []);
 	return (
-		<div ref={ref} style={{ minHeight: 560, display: 'flex', flexDirection: 'column' }}>
+		// The modal shrinks to its content, so size it to the popup window explicitly.
+		<div ref={ref} style={{ width: 'calc(100vw - 80px)', height: 'calc(100vh - 110px)', display: 'flex', flexDirection: 'column' }}>
 			<div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Quick SteamGrid — тест · {overview(appid)?.display_name ?? appid}</div>
 			{/* Own tab bar: Steam's Tabs only showed a spinner in the popout window. */}
 			<Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -104,7 +105,7 @@ function Content({ appid }: { appid: number }) {
 					</DialogButton>
 				))}
 			</Focusable>
-			{TABS.find((t) => t.id === tab)?.render()}
+			<div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>{TABS.find((t) => t.id === tab)?.render()}</div>
 		</div>
 	);
 }
@@ -113,25 +114,7 @@ const TABS = [
 	{ id: 'grid', title: 'Сетка', render: () => <Grid /> },
 	{ id: 'controls', title: 'Элементы Steam', render: () => <Controls /> },
 	{ id: 'file', title: 'Файл', render: () => <FilePick /> },
-	{ id: 'steam-tabs', title: 'Вкладки Steam', render: () => <SteamTabsProbe /> },
 ];
-
-/** Steam's own Tabs, isolated: the first run showed only a spinner with them. */
-function SteamTabsProbe() {
-	const [tab, setTab] = useState('a');
-	return (
-		<div style={{ height: 300 }}>
-			<Tabs
-				activeTab={tab}
-				onShowTab={setTab}
-				tabs={[
-					{ id: 'a', title: 'Первая', content: <div style={{ padding: 16 }}>Содержимое первой вкладки</div> },
-					{ id: 'b', title: 'Вторая', content: <div style={{ padding: 16 }}>Содержимое второй вкладки</div> },
-				]}
-			/>
-		</div>
-	);
-}
 
 function TestModal({ appid, closeModal }: { appid: number; closeModal?: () => void }) {
 	return (

@@ -169,8 +169,119 @@ function storeIsUiModule() {
 export function clearIconOverride(appid: number) {
 	overrides.delete(appid);
 	nudge(appid);
-	if (overrides.size === 0) unpatch?.();
+	clearDomOverride(appid);
+	if (localStorage.getItem(PERSIST_KEY) === String(appid)) localStorage.removeItem(PERSIST_KEY);
 	record(`icon_override_${appid}_cleared`, { remaining: overrides.size });
+}
+
+// --- Override from plugin start: the real plugin will set icons before the library list renders.
+
+const PERSIST_KEY = 'qsg-spike-icon-at-start';
+
+export function persistIconOverride(appid: number) {
+	localStorage.setItem(PERSIST_KEY, String(appid));
+	record('icon_persist', { appid, note: 'applies after Steam restart' });
+}
+
+/** Called at plugin load: patch right away, count every icon lookup, apply a persisted test override. */
+export function startIconWatch() {
+	const t0 = performance.now();
+	const persisted = Number(localStorage.getItem(PERSIST_KEY)) || 0;
+	const tryInstall = (): string => {
+		if (!appStore()) return '';
+		const how = installIconOverride();
+		if (persisted) overrides.set(persisted, testIconDataUrl(64));
+		return how;
+	};
+	let how = tryInstall();
+	const timer = how ? 0 : window.setInterval(() => (how = tryInstall()) && clearInterval(timer), 100);
+	const installedAt = () => Math.round(performance.now() - t0);
+	const snap = (label: string) =>
+		record(`icon_startup_${label}`, {
+			how: how || 'not installed',
+			installed_after_ms: installedAt(),
+			totals: { ...totals },
+			persisted,
+			calls_for_persisted: persisted ? (calls.get(persisted) ?? 0) : null,
+			first_stack: persisted ? (firstStack.get(persisted) ?? null) : null,
+			dom: scanDom(persisted || 0),
+		});
+	setTimeout(() => snap('10s'), 10000);
+	setTimeout(() => snap('30s'), 30000);
+}
+
+// --- DOM: what <img> the library list actually shows, and replacing it directly.
+
+function steamDocs(): Document[] {
+	const docs = new Set<Document>([document]);
+	const main = (window as any).g_PopupManager?.GetExistingPopup?.('SP Desktop_uid0')?.m_popup?.document;
+	if (main) docs.add(main);
+	return [...docs];
+}
+
+/** Library icons are <img> whose src contains the app's icon_hash. */
+function iconImgs(appid: number): HTMLImageElement[] {
+	const hash = overview(appid)?.icon_hash;
+	if (!hash) return [];
+	return steamDocs().flatMap((d) => Array.from(d.querySelectorAll<HTMLImageElement>('img')).filter((img) => img.src.includes(hash) || img.dataset.qsgOrig?.includes(hash)));
+}
+
+function scanDom(appid: number) {
+	const docs = steamDocs();
+	const imgs = docs.flatMap((d) => Array.from(d.querySelectorAll<HTMLImageElement>('img')));
+	const assets = imgs.filter((i) => i.src.includes('/assets/'));
+	const mine = appid ? iconImgs(appid) : [];
+	return {
+		docs: docs.length,
+		imgs: imgs.length,
+		asset_imgs: assets.length,
+		sample: assets.slice(0, 3).map((i) => ({ src: i.src.slice(0, 120), cls: String(i.className).slice(0, 80) })),
+		for_app: mine.map((i) => ({ src: i.src.slice(0, 120), cls: String(i.className).slice(0, 80), parent: String(i.parentElement?.className ?? '').slice(0, 80) })),
+	};
+}
+
+const domObservers = new Map<number, MutationObserver[]>();
+
+/** Replaces the icon <img> directly and keeps it replaced when React re-renders it. */
+export function domOverride(appid: number, url: string) {
+	clearDomOverride(appid);
+	const hash = overview(appid)?.icon_hash;
+	let replaced = 0;
+	const apply = (img: HTMLImageElement) => {
+		if (!hash || !img.src.includes(hash)) return;
+		img.dataset.qsgOrig = img.src;
+		img.src = url;
+		replaced++;
+	};
+	const observers = steamDocs().map((d) => {
+		d.querySelectorAll<HTMLImageElement>('img').forEach(apply);
+		const mo = new MutationObserver((muts) => {
+			for (const m of muts) {
+				if (m.type === 'attributes' && m.target instanceof HTMLImageElement) apply(m.target);
+				m.addedNodes.forEach((n) => {
+					if (n instanceof HTMLImageElement) apply(n);
+					else if (n instanceof Element) n.querySelectorAll('img').forEach(apply);
+				});
+			}
+		});
+		mo.observe(d.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+		return mo;
+	});
+	domObservers.set(appid, observers);
+	const now = replaced;
+	setTimeout(() => record(`icon_dom_${appid}`, { hash, replaced_at_once: now, replaced_after_20s: replaced, dom: scanDom(appid) }), 20000);
+	record(`icon_dom_${appid}_start`, { hash, replaced_at_once: now });
+}
+
+function clearDomOverride(appid: number) {
+	domObservers.get(appid)?.forEach((mo) => mo.disconnect());
+	domObservers.delete(appid);
+	for (const img of iconImgs(appid)) {
+		if (img.dataset.qsgOrig) {
+			img.src = img.dataset.qsgOrig;
+			delete img.dataset.qsgOrig;
+		}
+	}
 }
 
 export function iconCallCounts() {
