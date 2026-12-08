@@ -1,0 +1,9 @@
+# Dependencies and generated files
+node_modules/
+.millennium/
+dist/
+
+# Local secrets
+.env
+.env.*
+.millennium/lsp/
