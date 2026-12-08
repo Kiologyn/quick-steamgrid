@@ -46,9 +46,12 @@ export const en = {
 	'footer.applying': 'Applying…',
 	'footer.reset': 'Reset to default',
 
-	'toast.applied': '{asset} applied',
-	'toast.reset': '{asset} reset',
-	'toast.failed': 'Could not apply: {error}',
+	'status.applied': '{asset} applied',
+	'status.reset': '{asset} reset',
+	'status.failed': 'Could not apply: {error}',
+
+	'tabs.prev': 'Previous tab',
+	'tabs.next': 'Next tab',
 
 	'error.no_key': 'A SteamGridDB API key is needed.',
 	'error.unauthorized': 'SteamGridDB did not accept the API key.',

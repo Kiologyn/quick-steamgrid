@@ -27,7 +27,6 @@ export function GamePicker({ initial, onPick, onCancel }: { initial: string; onP
 					<TextField
 						label={t('window.searchGame')}
 						value={term}
-						focusOnMount
 						onChange={(e) => setTerm(e.currentTarget.value)}
 						onKeyDown={(e) => e.key === 'Enter' && search()}
 					/>

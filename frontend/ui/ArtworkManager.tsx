@@ -1,15 +1,33 @@
 import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { applyArtwork, currentArtwork, resetArtwork } from '../core/artwork';
 import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
 import { saveGame, savedGame, useSettings } from '../core/settings';
 import { t, useLanguage, type Key } from '../i18n';
 import { api, type SgdbGame, type SgdbImage } from '../sgdb/api';
 import { appName, isShortcut } from '../steam/app';
-import { ACCENT, Message, errorText, notify } from './common';
+import { ACCENT, Message, errorText } from './common';
 import { GamePicker } from './GamePicker';
 import { ImageGrid } from './ImageGrid';
 import { KeyField } from './KeyField';
+
+const BUMPER_LEFT = 5; // GamepadButton.BUMPER_LEFT
+const BUMPER_RIGHT = 6;
+
+type Status = { text: string; error?: boolean };
+
+/** A short message in the footer instead of a Steam notification; clears itself. */
+function useStatus() {
+	const [status, setStatus] = useState<Status | null>(null);
+	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	useEffect(() => () => clearTimeout(timer.current), []);
+	const show = (s: Status) => {
+		clearTimeout(timer.current);
+		setStatus(s);
+		timer.current = setTimeout(() => setStatus(null), s.error ? 8000 : 3000);
+	};
+	return [status, show] as const;
+}
 
 type GameState = { status: 'loading' } | { status: 'found'; game: SgdbGame } | { status: 'pick'; reason?: string } | { status: 'error'; error: string };
 
@@ -110,6 +128,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const [busy, setBusy] = useState(false);
 	const [version, setVersion] = useState(0);
 	const [picking, setPicking] = useState(false);
+	const [status, showStatus] = useStatus();
 
 	const def = assetDef(kind);
 	const shortcut = isShortcut(appid);
@@ -122,9 +141,9 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		setBusy(true);
 		try {
 			await applyArtwork(appid, def.type, img.url);
-			notify(t('toast.applied', { asset: t(`asset.${kind}` as Key) }));
+			showStatus({ text: t('status.applied', { asset: t(`asset.${kind}` as Key) }) });
 		} catch (e) {
-			notify(t('toast.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }));
+			showStatus({ text: t('status.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }), error: true });
 		}
 		// Steam updates the custom image a moment after the call returns.
 		setTimeout(() => setVersion((v) => v + 1), 800);
@@ -135,9 +154,9 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		setBusy(true);
 		try {
 			await resetArtwork(appid, def.type);
-			notify(t('toast.reset', { asset: t(`asset.${kind}` as Key) }));
+			showStatus({ text: t('status.reset', { asset: t(`asset.${kind}` as Key) }) });
 		} catch (e) {
-			notify(t('toast.failed', { error: String(e) }));
+			showStatus({ text: t('status.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }), error: true });
 		}
 		setTimeout(() => setVersion((v) => v + 1), 800);
 		setBusy(false);
@@ -147,6 +166,22 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		saveGame(appid, g);
 		setGame({ status: 'found', game: g });
 		setPicking(false);
+	};
+
+	const found = game.status === 'found' && hasKey && !picking;
+
+	// LB / RB switch tabs, like Steam's own tabbed pages.
+	const onButtonDown = (e: CustomEvent<{ button: number }>) => {
+		if (!found) return;
+		const step = e.detail?.button === BUMPER_LEFT ? -1 : e.detail?.button === BUMPER_RIGHT ? 1 : 0;
+		if (!step) return;
+		const i = ASSETS.findIndex((a) => a.kind === kind);
+		setKind(ASSETS[(i + step + ASSETS.length) % ASSETS.length].kind);
+	};
+
+	const openPicker = () => {
+		console.log('[Quick SteamGrid] change game');
+		setPicking(true);
 	};
 
 	let body: React.ReactNode;
@@ -194,9 +229,13 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			</>
 		);
 
-	const found = game.status === 'found' && hasKey && !picking;
 	return (
-		<div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 4 }}>
+		<Focusable
+			flow-children="column"
+			onButtonDown={onButtonDown}
+			actionDescriptionMap={found ? ({ [BUMPER_LEFT]: t('tabs.prev'), [BUMPER_RIGHT]: t('tabs.next') } as any) : undefined}
+			style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 4 }}
+		>
 			<div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
 				<div style={{ fontSize: 22, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
 				{found && (
@@ -204,7 +243,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						<span>
 							{t('window.game')}: <span style={{ color: '#dfe3e6' }}>{game.game.name}</span>
 						</span>
-						<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 12px' }} onClick={() => setPicking(true)}>
+						<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 12px' }} onClick={openPicker}>
 							{t('window.changeGame')}
 						</DialogButton>
 					</Focusable>
@@ -217,8 +256,10 @@ export function ArtworkManager({ appid }: { appid: number }) {
 					flow-children="row"
 					style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}
 				>
-					<div style={{ flex: 1, color: '#8b929a', fontSize: 13 }}>
-						{selected
+					<div style={{ flex: 1, minWidth: 0, color: status ? (status.error ? '#ff7b7b' : '#8fd18f') : '#8b929a', fontSize: 13 }}>
+						{status
+							? status.text
+							: selected
 							? t('footer.selected', {
 									width: selected.width,
 									height: selected.height,
@@ -235,6 +276,6 @@ export function ArtworkManager({ appid }: { appid: number }) {
 					</DialogButton>
 				</Focusable>
 			)}
-		</div>
+		</Focusable>
 	);
 }

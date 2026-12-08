@@ -46,9 +46,12 @@ export const ru: Record<Key, string> = {
 	'footer.applying': 'Применяю…',
 	'footer.reset': 'Вернуть стандартную',
 
-	'toast.applied': '{asset}: применено',
-	'toast.reset': '{asset}: возвращена стандартная',
-	'toast.failed': 'Не удалось применить: {error}',
+	'status.applied': '{asset}: применено',
+	'status.reset': '{asset}: возвращена стандартная',
+	'status.failed': 'Не удалось применить: {error}',
+
+	'tabs.prev': 'Предыдущая вкладка',
+	'tabs.next': 'Следующая вкладка',
 
 	'error.no_key': 'Нужен API-ключ SteamGridDB.',
 	'error.unauthorized': 'SteamGridDB не принял API-ключ.',

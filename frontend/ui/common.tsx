@@ -1,4 +1,3 @@
-import { toaster } from 'millennium';
 import { useState } from 'react';
 import { en } from '../i18n/en';
 import { t, type Key } from '../i18n';
@@ -10,14 +9,6 @@ export const ACCENT = '#1a9fff';
 export function errorText(code: string): string {
 	const key = `error.${code}` as Key;
 	return key in en ? t(key) : t('error.unknown', { code });
-}
-
-export function notify(body: string) {
-	try {
-		toaster.toast({ title: 'Quick SteamGrid', body, duration: 4000 });
-	} catch {
-		console.log('[Quick SteamGrid]', body);
-	}
 }
 
 /**

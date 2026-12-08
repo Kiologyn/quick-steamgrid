@@ -123,7 +123,7 @@ export function ImageGrid({
 		<div>
 			<Focusable
 				flow-children="grid"
-				style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD[def.kind]}px, 1fr))`, gap: 12, padding: 4 }}
+				style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD[def.kind]}px, 1fr))`, gap: 12, padding: 8 }}
 			>
 				<Card aspect={def.aspect} selected={selected === null} onSelect={() => onSelect(null)} label={current.custom ? t('grid.current') : t('grid.default')}>
 					<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
