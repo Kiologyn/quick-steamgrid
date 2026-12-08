@@ -1,0 +1,82 @@
+// English strings: the source of keys. ru.ts must have the same keys (checked by tests).
+
+export const en = {
+	'menu.artwork': 'Artwork…',
+
+	'asset.capsule': 'Cover',
+	'asset.header': 'Wide cover',
+	'asset.hero': 'Background',
+	'asset.logo': 'Logo',
+
+	'window.title': 'Artwork — {name}',
+	'window.game': 'SteamGridDB game',
+	'window.changeGame': 'Change',
+	'window.searchGame': 'Game name',
+	'window.searchHint': 'Type a name and press Search',
+	'window.search': 'Search',
+	'window.noGames': 'Nothing found',
+
+	'filter.style': 'Style',
+	'filter.size': 'Size',
+	'filter.any': 'Any',
+	'filter.nsfw': 'Adult',
+	'filter.humor': 'Humor',
+
+	'style.alternate': 'Alternate',
+	'style.blurred': 'Blurred',
+	'style.white_logo': 'White logo',
+	'style.material': 'Material',
+	'style.no_logo': 'No logo',
+	'style.official': 'Official',
+	'style.white': 'White',
+	'style.black': 'Black',
+	'style.custom': 'Custom',
+
+	'grid.current': 'Current',
+	'grid.default': 'Steam default',
+	'grid.count': '{shown} of {total}',
+	'grid.more': 'Load more',
+	'grid.loading': 'Loading…',
+	'grid.empty': 'No images match the filters.',
+	'grid.resetFilters': 'Reset filters',
+
+	'footer.nothing': 'Pick an image',
+	'footer.selected': '{width}×{height} · {style} · by {author}',
+	'footer.apply': 'Apply',
+	'footer.applying': 'Applying…',
+	'footer.reset': 'Reset to default',
+
+	'toast.applied': '{asset} applied',
+	'toast.reset': '{asset} reset',
+	'toast.failed': 'Could not apply: {error}',
+
+	'error.no_key': 'A SteamGridDB API key is needed.',
+	'error.unauthorized': 'SteamGridDB did not accept the API key.',
+	'error.not_found': 'SteamGridDB has no such game.',
+	'error.rate_limited': 'Too many requests to SteamGridDB. Wait a minute and try again.',
+	'error.network': 'No connection to SteamGridDB.',
+	'error.server': 'SteamGridDB is having problems. Try again later.',
+	'error.not_image': 'The file is not an image.',
+	'error.unknown': 'Something went wrong ({code}).',
+	'error.retry': 'Try again',
+
+	'key.title': 'SteamGridDB API key',
+	'key.description': 'Free: sign in on SteamGridDB, open Preferences → API and generate a key.',
+	'key.get': 'Get a key',
+	'key.check': 'Check',
+	'key.save': 'Save',
+	'key.checking': 'Checking…',
+	'key.ok': 'The key works.',
+	'key.saved': 'Saved.',
+
+	'settings.language': 'Language',
+	'settings.language.auto': 'As in Steam',
+	'settings.searchDefaults': 'Search',
+	'settings.nsfw': 'Show adult images',
+	'settings.humor': 'Show humor images',
+	'settings.about': 'Open the artwork window from a game’s context menu: “{item}”.',
+
+	'game.notFound': 'This game is not on SteamGridDB under its Steam ID. Pick it by name.',
+} as const;
+
+export type Key = keyof typeof en;

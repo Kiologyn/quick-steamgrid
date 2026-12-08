@@ -1,15 +1,10 @@
 import { definePlugin, routerHook } from 'millennium';
-import { noteFromLua, runAutoChecks } from './spikes/auto';
-import { startIconWatch } from './spikes/icons';
-import { installContextMenu } from './spikes/menu';
-import { SpikePanel } from './spikes/Panel';
-import { step } from './spikes/report';
-import { TEST_ROUTE, TestPage, openTestWindow } from './spikes/TestWindow';
-
-/** @ffi */
-export function spikeFromLua(a: string, b: number): { received: boolean; a: string; b: number } {
-	return noteFromLua(a, b);
-}
+import { loadSettings } from './core/settings';
+import { appName } from './steam/app';
+import { installContextMenu } from './steam/contextMenu';
+import { Page, ROUTE, openWindow, setPageRenderer } from './steam/window';
+import { ArtworkManager } from './ui/ArtworkManager';
+import { SettingsPage } from './ui/Settings';
 
 const PluginIcon = () => (
 	<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -20,21 +15,25 @@ const PluginIcon = () => (
 	</svg>
 );
 
+function openArtwork(appid: number) {
+	openWindow(appid, `Quick SteamGrid — ${appName(appid)}`, <ArtworkManager appid={appid} />);
+}
+
 export default definePlugin(() => {
-	// First, so the patch is in place before the library list renders.
-	step('icon_watch', () => (startIconWatch(), 'started'));
-	step('context_menu_install', () => {
-		installContextMenu((appid) => openTestWindow(appid));
-		return 'installed';
-	});
-	step('route_install', () => {
-		routerHook.addRoute(TEST_ROUTE, TestPage, { exact: true });
-		return 'installed';
-	});
-	runAutoChecks();
+	loadSettings();
+
+	setPageRenderer((appid) => <ArtworkManager appid={appid} />);
+	routerHook.addRoute(ROUTE, Page, { exact: true });
+
+	try {
+		installContextMenu(openArtwork);
+	} catch (e) {
+		// A Steam update moved the menu: the rest of the plugin still works.
+		console.error('[Quick SteamGrid] context menu not installed', e);
+	}
 
 	return {
 		icon: <PluginIcon />,
-		content: <SpikePanel />,
+		content: <SettingsPage />,
 	};
 });

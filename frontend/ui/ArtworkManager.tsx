@@ -1,0 +1,240 @@
+import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
+import { useEffect, useMemo, useState } from 'react';
+import { applyArtwork, currentArtwork, resetArtwork } from '../core/artwork';
+import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
+import { saveGame, savedGame, useSettings } from '../core/settings';
+import { t, useLanguage, type Key } from '../i18n';
+import { api, type SgdbGame, type SgdbImage } from '../sgdb/api';
+import { appName, isShortcut } from '../steam/app';
+import { ACCENT, Message, errorText, notify } from './common';
+import { GamePicker } from './GamePicker';
+import { ImageGrid } from './ImageGrid';
+import { KeyField } from './KeyField';
+
+type GameState = { status: 'loading' } | { status: 'found'; game: SgdbGame } | { status: 'pick'; reason?: string } | { status: 'error'; error: string };
+
+/** Finds the SteamGridDB game: the saved choice, else by Steam ID, else the best name match. */
+function useSgdbGame(appid: number, hasKey: boolean) {
+	const [state, setState] = useState<GameState>({ status: 'loading' });
+	const [attempt, setAttempt] = useState(0);
+	useEffect(() => {
+		if (!hasKey) return undefined;
+		let cancelled = false;
+		const set = (s: GameState) => !cancelled && setState(s);
+		(async () => {
+			set({ status: 'loading' });
+			const saved = savedGame(appid);
+			if (saved) return set({ status: 'found', game: saved });
+			if (!isShortcut(appid)) {
+				const r = await api.gameForSteam(appid);
+				if (r.ok) return set({ status: 'found', game: r.game });
+				if (r.error !== 'not_found') return set({ status: 'error', error: r.error });
+			}
+			const s = await api.search(appName(appid));
+			if (!s.ok) return set({ status: 'error', error: s.error });
+			if (s.games.length) return set({ status: 'found', game: s.games[0] });
+			set({ status: 'pick', reason: t('game.notFound') });
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [appid, hasKey, attempt]);
+	return { state, setState, retry: () => setAttempt((n) => n + 1) };
+}
+
+function Tabs({ active, onChange }: { active: AssetKind; onChange: (k: AssetKind) => void }) {
+	return (
+		<Focusable flow-children="row" style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+			{ASSETS.map((a) => (
+				<DialogButton
+					key={a.kind}
+					onClick={() => onChange(a.kind)}
+					style={{
+						width: 'auto',
+						minWidth: 0,
+						padding: '6px 18px',
+						background: 'transparent',
+						borderRadius: 0,
+						boxShadow: 'none',
+						color: active === a.kind ? '#fff' : '#8b929a',
+						borderBottom: `2px solid ${active === a.kind ? ACCENT : 'transparent'}`,
+					}}
+				>
+					{t(`asset.${a.kind}` as Key)}
+				</DialogButton>
+			))}
+		</Focusable>
+	);
+}
+
+function FilterBar({ kind, filters, onChange }: { kind: AssetKind; filters: Filters; onChange: (f: Filters) => void }) {
+	const def = assetDef(kind);
+	const styles = [{ data: '', label: t('filter.any') }, ...def.styles.map((s) => ({ data: s, label: t(`style.${s}` as Key) }))];
+	const sizes = def.dimensions.map((d) => ({ data: d, label: d ? d.replace('x', '×') : t('filter.any') }));
+	const label = (text: string) => <span style={{ color: '#8b929a', fontSize: 12, whiteSpace: 'nowrap' }}>{text}</span>;
+	return (
+		<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 0' }}>
+			{label(t('filter.style'))}
+			<div style={{ minWidth: 170 }}>
+				<Dropdown rgOptions={styles} selectedOption={filters.style} onChange={(o) => onChange({ ...filters, style: o.data })} />
+			</div>
+			{sizes.length > 1 && (
+				<>
+					{label(t('filter.size'))}
+					<div style={{ minWidth: 140 }}>
+						<Dropdown rgOptions={sizes} selectedOption={filters.dimension} onChange={(o) => onChange({ ...filters, dimension: o.data })} />
+					</div>
+				</>
+			)}
+			<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+				{label(t('filter.nsfw'))}
+				<Toggle value={filters.nsfw} onChange={(v) => onChange({ ...filters, nsfw: v })} />
+			</div>
+			<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+				{label(t('filter.humor'))}
+				<Toggle value={filters.humor} onChange={(v) => onChange({ ...filters, humor: v })} />
+			</div>
+		</Focusable>
+	);
+}
+
+export function ArtworkManager({ appid }: { appid: number }) {
+	useLanguage();
+	const settings = useSettings();
+	const hasKey = !!settings?.hasKey;
+	const { state: game, setState: setGame, retry } = useSgdbGame(appid, hasKey);
+	const [kind, setKind] = useState<AssetKind>('capsule');
+	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor }), [settings?.nsfw, settings?.humor]);
+	const [filters, setFilters] = useState<Partial<Record<AssetKind, Filters>>>({});
+	const [selected, setSelected] = useState<SgdbImage | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [version, setVersion] = useState(0);
+	const [picking, setPicking] = useState(false);
+
+	const def = assetDef(kind);
+	const shortcut = isShortcut(appid);
+	const current = useMemo(() => currentArtwork(appid, def.type, shortcut), [appid, def.type, shortcut, version]);
+	const f = filters[kind] ?? defaults;
+
+	useEffect(() => setSelected(null), [kind, game.status === 'found' ? game.game.id : 0]);
+
+	const apply = async (img: SgdbImage) => {
+		setBusy(true);
+		try {
+			await applyArtwork(appid, def.type, img.url);
+			notify(t('toast.applied', { asset: t(`asset.${kind}` as Key) }));
+		} catch (e) {
+			notify(t('toast.failed', { error: errorText(e instanceof Error ? e.message : String(e)) }));
+		}
+		// Steam updates the custom image a moment after the call returns.
+		setTimeout(() => setVersion((v) => v + 1), 800);
+		setBusy(false);
+	};
+
+	const reset = async () => {
+		setBusy(true);
+		try {
+			await resetArtwork(appid, def.type);
+			notify(t('toast.reset', { asset: t(`asset.${kind}` as Key) }));
+		} catch (e) {
+			notify(t('toast.failed', { error: String(e) }));
+		}
+		setTimeout(() => setVersion((v) => v + 1), 800);
+		setBusy(false);
+	};
+
+	const pick = (g: SgdbGame) => {
+		saveGame(appid, g);
+		setGame({ status: 'found', game: g });
+		setPicking(false);
+	};
+
+	let body: React.ReactNode;
+	if (!settings) body = <SteamSpinner />;
+	else if (!hasKey)
+		body = (
+			<div style={{ maxWidth: 640, margin: '24px auto' }}>
+				<Message>{t('error.no_key')}</Message>
+				<KeyField />
+			</div>
+		);
+	else if (picking || game.status === 'pick')
+		body = (
+			<>
+				{game.status === 'pick' && game.reason && <Message>{game.reason}</Message>}
+				<GamePicker initial={appName(appid)} onPick={pick} onCancel={game.status === 'found' ? () => setPicking(false) : undefined} />
+			</>
+		);
+	else if (game.status === 'loading') body = <SteamSpinner />;
+	else if (game.status === 'error')
+		body = (
+			<Message>
+				{errorText(game.error)}{' '}
+				<DialogButton style={{ width: 'auto', display: 'inline-block', marginLeft: 8 }} onClick={retry}>
+					{t('error.retry')}
+				</DialogButton>
+			</Message>
+		);
+	else
+		body = (
+			<>
+				<FilterBar kind={kind} filters={f} onChange={(nf) => setFilters((all) => ({ ...all, [kind]: nf }))} />
+				<div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+					<ImageGrid
+						def={def}
+						gameId={game.game.id}
+						filters={f}
+						current={current}
+						selected={selected}
+						onSelect={setSelected}
+						onApply={apply}
+						onResetFilters={() => setFilters((all) => ({ ...all, [kind]: defaults }))}
+					/>
+				</div>
+			</>
+		);
+
+	const found = game.status === 'found' && hasKey && !picking;
+	return (
+		<div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 4 }}>
+			<div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
+				<div style={{ fontSize: 22, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
+				{found && (
+					<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#8b929a', fontSize: 13 }}>
+						<span>
+							{t('window.game')}: <span style={{ color: '#dfe3e6' }}>{game.game.name}</span>
+						</span>
+						<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 12px' }} onClick={() => setPicking(true)}>
+							{t('window.changeGame')}
+						</DialogButton>
+					</Focusable>
+				)}
+			</div>
+			{found && <Tabs active={kind} onChange={setKind} />}
+			{body}
+			{found && (
+				<Focusable
+					flow-children="row"
+					style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}
+				>
+					<div style={{ flex: 1, color: '#8b929a', fontSize: 13 }}>
+						{selected
+							? t('footer.selected', {
+									width: selected.width,
+									height: selected.height,
+									style: t(`style.${selected.style}` as Key) || selected.style,
+									author: selected.author ?? '?',
+								})
+							: t('footer.nothing')}
+					</div>
+					<DialogButton style={{ width: 'auto' }} disabled={busy || !current.custom} onClick={reset}>
+						{t('footer.reset')}
+					</DialogButton>
+					<DialogButton style={{ width: 'auto', minWidth: 140 }} disabled={busy || !selected} onClick={() => selected && apply(selected)}>
+						{busy ? t('footer.applying') : t('footer.apply')}
+					</DialogButton>
+				</Focusable>
+			)}
+		</div>
+	);
+}

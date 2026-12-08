@@ -1,0 +1,30 @@
+import { Dropdown, Field, ToggleField } from 'millennium';
+import { saveSetting, useSettings } from '../core/settings';
+import { t, useLanguage } from '../i18n';
+import { KeyField } from './KeyField';
+
+/** The plugin's page in Millennium's settings. */
+export function SettingsPage() {
+	useLanguage();
+	const s = useSettings();
+	if (!s) return null;
+	return (
+		<>
+			<Field description={t('settings.about', { item: `Quick SteamGrid: ${t('menu.artwork')}` })} />
+			<KeyField />
+			<Field label={t('settings.language')}>
+				<Dropdown
+					rgOptions={[
+						{ data: 'auto', label: t('settings.language.auto') },
+						{ data: 'ru', label: 'Русский' },
+						{ data: 'en', label: 'English' },
+					]}
+					selectedOption={s.language}
+					onChange={(o) => saveSetting('language', o.data)}
+				/>
+			</Field>
+			<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
+			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
+		</>
+	);
+}
