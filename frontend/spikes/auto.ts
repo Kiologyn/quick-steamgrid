@@ -1,5 +1,5 @@
 import { callJson, record, step } from './report';
-import { SC, SHORTCUT_APP_TYPE, accountId, allApps, appStore, uiMode } from './steam';
+import { SC, SHORTCUT_APP_TYPE, accountId, allApps, appStore, isOwnedGame, uiMode, waitForApps } from './steam';
 
 // Checks that change nothing in Steam: they only read state and fetch URLs.
 
@@ -51,9 +51,12 @@ function iconInfo(ov: any) {
 }
 
 export async function runAutoChecks() {
+	const appsReadyAfter = performance.now();
+	const appsCount = await waitForApps();
 	await step('env', async () => {
 		const store = appStore();
 		return {
+			appsReadyMs: Math.round(performance.now() - appsReadyAfter),
 			href: location.href,
 			ua: navigator.userAgent,
 			uiMode: await uiMode(),
@@ -62,7 +65,7 @@ export async function runAutoChecks() {
 				['GetIconURLForApp', 'GetCachedIconURLsForApp', 'GetAppOverviewByAppID', 'GetCustomVerticalCapsuleURLs'].map((n) => [n, where(store, n)]),
 			),
 			appStoreSymbols: Object.getOwnPropertySymbols(store ?? {}).map((s) => s.toString()),
-			apps: allApps().length,
+			apps: appsCount,
 			steamClientApps: Object.fromEntries(
 				['SetShortcutIcon', 'SetCustomArtworkForApp', 'ClearCustomArtworkForApp', 'SetCustomLogoPositionForApp', 'RequestIconDataForApp'].map((n) => [n, typeof SC?.Apps?.[n]]),
 			),
@@ -77,7 +80,7 @@ export async function runAutoChecks() {
 
 	await step('icon_urls', () => {
 		const apps = allApps();
-		const games = apps.filter((a) => a.app_type !== SHORTCUT_APP_TYPE && a.icon_hash).slice(0, 3);
+		const games = apps.filter(isOwnedGame).slice(0, 3);
 		const shortcuts = apps.filter((a) => a.app_type === SHORTCUT_APP_TYPE).slice(0, 2);
 		return { games: games.map(iconInfo), shortcuts: shortcuts.map(iconInfo) };
 	});

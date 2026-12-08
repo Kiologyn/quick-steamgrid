@@ -3,7 +3,7 @@ import { noteFromLua, runAutoChecks } from './spikes/auto';
 import { installContextMenu } from './spikes/menu';
 import { SpikePanel } from './spikes/Panel';
 import { step } from './spikes/report';
-import { TestPage, openTestWindow } from './spikes/TestWindow';
+import { TEST_ROUTE, TestPage, openTestWindow } from './spikes/TestWindow';
 
 /** @ffi */
 export function spikeFromLua(a: string, b: number): { received: boolean; a: string; b: number } {
@@ -25,7 +25,7 @@ export default definePlugin(() => {
 		return 'installed';
 	});
 	step('route_install', () => {
-		routerHook.addRoute('/quick-steamgrid/test/:appid', TestPage, { exact: true });
+		routerHook.addRoute(TEST_ROUTE, TestPage, { exact: true });
 		return 'installed';
 	});
 	runAutoChecks();

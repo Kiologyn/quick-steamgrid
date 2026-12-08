@@ -1,18 +1,20 @@
-import { DialogButton, Dropdown, Field, TextField } from 'millennium';
+import { DialogButton, Dropdown, Field } from 'millennium';
 import { useEffect, useState } from 'react';
 import { callJson, record, step, useReport } from './report';
 import { clearIconOverride, iconCallCounts, overrideIcon, restoreShortcutIcon, setTestShortcutIcon, testIconDataUrl } from './icons';
 import { openTestWindow } from './TestWindow';
-import { accountId } from './steam';
+import { accountId, allApps, isOwnedGame, waitForApps } from './steam';
 
 // Plugin page in Millennium settings: buttons for the checks that change something
 // visible, plus a live summary of the report.
 
 const SGDB_FULL_PNG = 'https://cdn2.steamgriddb.com/grid/7668636048c4fbe8df8ffb388679e933.png';
 
+// Millennium caps one IPC frame at 16 MB (plugin_ipc.h MAX_FRAME_SIZE); a bigger
+// message drops the connection and unloads the plugin, so stay below it.
 async function bridgeTest() {
 	const out: Record<string, unknown> = {};
-	for (const mb of [1, 5, 10, 20]) {
+	for (const mb of [1, 4, 8, 12]) {
 		const payload = 'QUJD'.repeat((mb * 1024 * 1024) / 4);
 		let t = performance.now();
 		try {
@@ -28,6 +30,7 @@ async function bridgeTest() {
 		} catch (e) {
 			out[`from_lua_${mb}mb`] = { ok: false, error: String(e) };
 		}
+		record('bridge_progress', { ...out });
 	}
 	return out;
 }
@@ -59,8 +62,24 @@ function Summary() {
 	);
 }
 
+function useOwnedGames() {
+	const [games, setGames] = useState<{ appid: number; name: string }[]>([]);
+	useEffect(() => {
+		waitForApps().then(() =>
+			setGames(
+				allApps()
+					.filter(isOwnedGame)
+					.map((a) => ({ appid: a.appid as number, name: String(a.display_name ?? a.appid) }))
+					.sort((a, b) => a.name.localeCompare(b.name)),
+			),
+		);
+	}, []);
+	return games;
+}
+
 export function SpikePanel() {
-	const [appid, setAppid] = useState('620');
+	const games = useOwnedGames();
+	const [picked, setPicked] = useState<number | null>(null);
 	const [shortcuts, setShortcuts] = useState<{ appid: number; name: string; icon: string }[]>([]);
 	const [shortcut, setShortcut] = useState<number | null>(null);
 	const [busy, setBusy] = useState('');
@@ -83,14 +102,15 @@ export function SpikePanel() {
 		await step(key, fn);
 		setBusy('');
 	};
-	const id = Number(appid);
+	const id = picked ?? games[0]?.appid ?? 0;
+	const game = games.find((g) => g.appid === id);
 	const sc = shortcuts.find((s) => s.appid === shortcut);
 
 	return (
 		<>
 			<Field label="Отчёт проверок" description={path ? `Сохраняется в ${path}` : undefined} />
 			<Summary />
-			<Field label="Мост Lua ↔ интерфейс: 1, 5, 10, 20 МБ" description="Интерфейс Steam может подвиснуть на пару секунд.">
+			<Field label="Мост Lua ↔ интерфейс: 1, 4, 8, 12 МБ" description="Интерфейс Steam может подвиснуть на пару секунд. Больше 16 МБ за раз Millennium не пропускает.">
 				<DialogButton disabled={!!busy} onClick={() => run('bridge', bridgeTest)}>
 					{busy === 'bridge' ? 'Идёт…' : 'Запустить'}
 				</DialogButton>
@@ -100,14 +120,28 @@ export function SpikePanel() {
 					{busy === 'download' ? 'Идёт…' : 'Запустить'}
 				</DialogButton>
 			</Field>
-			<Field label="AppID Steam-игры для проверки иконки" description="620 — Portal 2. Подойдёт любая игра из вашей библиотеки.">
-				<TextField value={appid} onChange={(e) => setAppid(e.currentTarget.value)} />
+			<Field
+				label="Игра для проверки иконки"
+				description="Речь о маленькой иконке слева от названия игры в списке библиотеки. Тест временно меняет её на розовую «Q», как здесь, — только на экране, файлы не трогаются."
+			>
+				<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+					<img src={testIconDataUrl(32)} width={32} height={32} />
+					<Dropdown
+						rgOptions={games.map((g) => ({ data: g.appid, label: g.name }))}
+						selectedOption={id}
+						strDefaultLabel="Игра…"
+						onChange={(o) => setPicked(o.data)}
+					/>
+				</div>
 			</Field>
-			<Field label="Подменить иконку (розовая «Q»)" description="Сначала без перерисовки, потом с ней. Посмотрите список библиотеки, страницу игры, «Недавние».">
+			<Field
+				label={`Подменить иконку${game ? ` у «${game.name}»` : ''}`}
+				description="1) «Без перерисовки» — посмотрите, сменилась ли иконка в списке слева. 2) Если нет — «С перерисовкой». 3) Гляньте ещё страницу игры и «Недавние» на главной библиотеки. 4) «Вернуть»."
+			>
 				<div style={{ display: 'flex', gap: 8 }}>
-					<DialogButton onClick={() => overrideIcon(id, testIconDataUrl(64), false)}>Без перерисовки</DialogButton>
-					<DialogButton onClick={() => overrideIcon(id, testIconDataUrl(64), true)}>С перерисовкой</DialogButton>
-					<DialogButton onClick={() => (clearIconOverride(id), record('icon_calls', iconCallCounts()))}>Вернуть</DialogButton>
+					<DialogButton disabled={!id} onClick={() => overrideIcon(id, testIconDataUrl(64), false)}>Без перерисовки</DialogButton>
+					<DialogButton disabled={!id} onClick={() => overrideIcon(id, testIconDataUrl(64), true)}>С перерисовкой</DialogButton>
+					<DialogButton disabled={!id} onClick={() => (clearIconOverride(id), record('icon_calls', iconCallCounts()))}>Вернуть</DialogButton>
 				</div>
 			</Field>
 			<Field label="Иконка ярлыка не из Steam (.ico)" description={sc ? `Сейчас: ${sc.icon || 'иконка exe'}` : 'Выберите ярлык'}>
@@ -127,7 +161,7 @@ export function SpikePanel() {
 				</div>
 			</Field>
 			<Field label="Тестовое окно" description="То же окно открывается из меню игры: «Quick SteamGrid: тест».">
-				<DialogButton onClick={() => openTestWindow(id || 620)}>Открыть</DialogButton>
+				<DialogButton disabled={!id} onClick={() => openTestWindow(id)}>Открыть</DialogButton>
 			</Field>
 		</>
 	);

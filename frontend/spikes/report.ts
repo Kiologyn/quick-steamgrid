@@ -49,6 +49,8 @@ export function useReport() {
 	return report;
 }
 
-export async function callJson<T = any>(promise: Promise<string>): Promise<T> {
-	return JSON.parse(await promise) as T;
+/** Millennium 3.7 hands Lua's JSON strings over already parsed; older versions pass the string. */
+export async function callJson<T = any>(promise: Promise<unknown>): Promise<T> {
+	const value = await promise;
+	return (typeof value === 'string' ? JSON.parse(value) : value) as T;
 }

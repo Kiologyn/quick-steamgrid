@@ -1,4 +1,4 @@
-import { DialogButton, Dropdown, Focusable, ModalRoot, Router, Tabs, TextField, ToggleField, showModal, useParams } from 'millennium';
+import { DialogButton, Dropdown, Focusable, ModalRoot, Router, Tabs, TextField, ToggleField, showModal } from 'millennium';
 import { useEffect, useRef, useState } from 'react';
 import { record } from './report';
 import { EUIMODE_GAMEPAD, overview, uiMode } from './steam';
@@ -113,10 +113,14 @@ function TestModal({ appid, closeModal }: { appid: number; closeModal?: () => vo
 	);
 }
 
-/** Big Picture route: /quick-steamgrid/test/:appid */
+export const TEST_ROUTE = '/quick-steamgrid/test';
+
+// Millennium has no useParams, so the Big Picture page takes its appid from here.
+let pageAppid = 0;
+
+/** Big Picture page at TEST_ROUTE. */
 export function TestPage() {
-	const params = useParams<{ appid?: string }>();
-	const appid = Number(params?.appid) || 620;
+	const appid = pageAppid;
 	return (
 		<div style={{ padding: '60px 24px 24px' }}>
 			<Content appid={appid} />
@@ -128,7 +132,8 @@ export async function openTestWindow(appid: number) {
 	const mode = await uiMode();
 	record('window_request', { appid, mode });
 	if (mode === EUIMODE_GAMEPAD) {
-		Router.Navigate(`/quick-steamgrid/test/${appid}`);
+		pageAppid = appid;
+		Router.Navigate(TEST_ROUTE);
 		return;
 	}
 	showModal(<TestModal appid={appid} />, undefined, {
