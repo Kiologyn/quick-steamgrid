@@ -1,7 +1,9 @@
-import { Dropdown, Field, ToggleField } from 'millennium';
+import { DialogButton, Dropdown, Field, ToggleField } from 'millennium';
 import { deepForgetAll, deepPlaceAll } from '../core/icons';
 import { saveSetting, useSettings } from '../core/settings';
 import { t, useLanguage } from '../i18n';
+import { openBulk } from '../menuActions';
+import { DataSettings } from './DataSettings';
 import { KeyField } from './KeyField';
 
 /** The plugin's page in Millennium's settings. */
@@ -35,6 +37,12 @@ export function SettingsPage() {
 					if (r.ok) v ? deepPlaceAll() : deepForgetAll();
 				}}
 			/>
+			<Field label={t('settings.bulk')} description={t('settings.bulk.description')}>
+				<DialogButton style={{ width: 'auto', minWidth: 140 }} onClick={() => openBulk()}>
+					{t('settings.open')}
+				</DialogButton>
+			</Field>
+			<DataSettings />
 		</>
 	);
 }
