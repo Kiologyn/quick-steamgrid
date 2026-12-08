@@ -53,45 +53,105 @@ function Controls() {
 }
 
 function FilePick() {
+	const ref = useRef<HTMLDivElement>(null);
 	const [info, setInfo] = useState('Файл не выбран');
 	const [hover, setHover] = useState(false);
 	const take = async (file: File | undefined, how: string) => {
-		if (!file) return record('window_file', { how, file: null });
+		if (!file) return record(`window_file_${how}`, { file: null });
 		const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-		const value = { how, name: file.name, size: file.size, type: file.type, head: Array.from(head) };
-		setInfo(`${file.name} · ${file.size} байт`);
-		record('window_file', value);
+		setInfo(`${how}: ${file.name || '(без имени)'} · ${file.size} байт`);
+		record(`window_file_${how}`, { name: file.name, size: file.size, type: file.type, head: Array.from(head) });
 	};
+	// Listeners on the whole popup document: shows whether drag events reach the page at all,
+	// and Ctrl+V with an image as the fallback when the window refuses file drops.
+	useEffect(() => {
+		const doc = ref.current?.ownerDocument;
+		if (!doc) return undefined;
+		const seen: Record<string, unknown> = {};
+		const onDrag = (e: DragEvent) => {
+			e.preventDefault();
+			if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+			if (!seen[e.type]) {
+				seen[e.type] = { types: Array.from(e.dataTransfer?.types ?? []), effectAllowed: e.dataTransfer?.effectAllowed, files: e.dataTransfer?.files.length ?? 0 };
+				record('window_drag_events', { ...seen });
+			}
+			if (e.type === 'drop') take(e.dataTransfer?.files?.[0], 'drop');
+		};
+		const onPaste = (e: ClipboardEvent) => {
+			const items = Array.from(e.clipboardData?.items ?? []);
+			record('window_paste', { types: items.map((i) => `${i.kind}:${i.type}`) });
+			const img = items.find((i) => i.kind === 'file');
+			if (img) take(img.getAsFile() ?? undefined, 'paste');
+		};
+		const types = ['dragenter', 'dragover', 'drop'] as const;
+		types.forEach((t) => doc.addEventListener(t, onDrag));
+		doc.addEventListener('paste', onPaste);
+		return () => {
+			types.forEach((t) => doc.removeEventListener(t, onDrag));
+			doc.removeEventListener('paste', onPaste);
+		};
+	}, []);
 	return (
-		<div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 2px' }}>
+		<div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 2px' }}>
 			<input type="file" accept="image/png,image/jpeg,image/webp,image/x-icon" onChange={(e) => take(e.currentTarget.files?.[0], 'input')} />
 			<div
-				onDragOver={(e) => (e.preventDefault(), setHover(true))}
+				onDragEnter={() => setHover(true)}
 				onDragLeave={() => setHover(false)}
-				onDrop={(e) => (e.preventDefault(), setHover(false), take(e.dataTransfer.files?.[0], 'drop'))}
-				style={{ height: 160, border: `2px dashed ${hover ? '#4cb3ff' : '#4a5568'}`, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+				onDrop={() => setHover(false)}
+				style={{ height: 160, border: `2px dashed ${hover ? '#4cb3ff' : '#4a5568'}`, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}
 			>
 				Перетащите картинку сюда
+				<br />
+				или скопируйте картинку и нажмите Ctrl+V
 			</div>
 			<div>{info}</div>
 		</div>
 	);
 }
 
-function Content({ appid }: { appid: number }) {
+/** The modal's ancestors with their boxes: shows what keeps it smaller than the window. */
+function layoutChain(el: HTMLElement | null) {
+	const out = [];
+	for (let p = el?.parentElement; p && p.tagName !== 'HTML'; p = p.parentElement) {
+		const r = p.getBoundingClientRect();
+		const cs = p.ownerDocument.defaultView!.getComputedStyle(p);
+		out.push({
+			tag: p.tagName.toLowerCase(),
+			cls: String(p.className).slice(0, 70),
+			box: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
+			css: [cs.position, cs.display, `max ${cs.maxWidth}/${cs.maxHeight}`, `m ${cs.margin}`, `p ${cs.padding}`, `ovf ${cs.overflowY}`].join(' · '),
+		});
+	}
+	return out;
+}
+
+/** Stretches every ancestor up to <body> over the whole popup window. */
+function stretchAncestors(el: HTMLElement | null) {
+	for (let p = el?.parentElement; p && p.tagName !== 'HTML'; p = p.parentElement) {
+		Object.assign(p.style, { width: '100%', height: '100%', maxWidth: 'none', maxHeight: 'none', margin: '0', boxSizing: 'border-box' });
+	}
+}
+
+function Content({ appid, popout = false }: { appid: number; popout?: boolean }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const [tab, setTab] = useState('grid');
 	useEffect(() => {
 		const doc = ref.current?.ownerDocument;
 		const win = doc?.defaultView;
-		record('window_opened', { appid, name: overview(appid)?.display_name, separateWindow: doc !== document, width: win?.innerWidth, height: win?.innerHeight });
+		const separateWindow = doc !== document;
+		record('window_opened', { appid, name: overview(appid)?.display_name, separateWindow, width: win?.innerWidth, height: win?.innerHeight });
+		if (popout) {
+			record('window_layout_before', layoutChain(ref.current));
+			stretchAncestors(ref.current);
+			requestAnimationFrame(() => record('window_layout_after', layoutChain(ref.current)));
+		}
 		const onResize = () => record('window_resized', { width: win?.innerWidth, height: win?.innerHeight });
 		win?.addEventListener('resize', onResize);
 		return () => win?.removeEventListener('resize', onResize);
 	}, []);
 	return (
-		// The modal shrinks to its content, so size it to the popup window explicitly.
-		<div ref={ref} style={{ width: 'calc(100vw - 80px)', height: 'calc(100vh - 110px)', display: 'flex', flexDirection: 'column' }}>
+		// In the popout its ancestors are stretched to the window (stretchAncestors); in Big Picture it is a page.
+		<div ref={ref} style={{ width: '100%', height: '100%', minHeight: 560, display: 'flex', flexDirection: 'column' }}>
 			<div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Quick SteamGrid — тест · {overview(appid)?.display_name ?? appid}</div>
 			{/* Own tab bar: Steam's Tabs only showed a spinner in the popout window. */}
 			<Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -119,7 +179,7 @@ const TABS = [
 function TestModal({ appid, closeModal }: { appid: number; closeModal?: () => void }) {
 	return (
 		<ModalRoot closeModal={closeModal} bAllowFullSize>
-			<Content appid={appid} />
+			<Content appid={appid} popout />
 		</ModalRoot>
 	);
 }
