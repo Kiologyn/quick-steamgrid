@@ -1,11 +1,13 @@
 {
   "name": "quick-steamgrid",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "starlight watch",
     "build": "starlight pack",
     "typecheck": "tsc --noEmit -p frontend",
-    "prepare": "starlight lsp"
+    "prepare": "starlight lsp",
+    "test": "node --test tests/ && python tests/lua_test.py"
   },
   "devDependencies": {
     "@steambrew/starlight": "1.1.7",
