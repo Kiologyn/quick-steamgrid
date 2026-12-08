@@ -1,0 +1,27 @@
+[plugin]
+id = "com.kiologyn.quick-steamgrid"
+name = "Quick SteamGrid"
+version = "0.0.1"
+author = "Kiologyn"
+description = "Artwork and icons for your Steam library from SteamGridDB and official sources."
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
+
+[compiler]
+# "dist" keeps builds out of Steam; install the .star by hand when testing.
+output_path = "dist/com.kiologyn.quick-steamgrid.star"
+
+[dev]
+auto_restart = false
+reload_steamui_when = "never"
+
+[logger]
+padding = 0
+backend_prefix = "BCK"
+frontend_prefix = "FRT"
+webview_prefix = "WEB"
