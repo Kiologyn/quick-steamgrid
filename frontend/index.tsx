@@ -1,11 +1,10 @@
 import { definePlugin, routerHook } from 'millennium';
 import { loadIcons } from './core/icons';
 import { loadSettings } from './core/settings';
-import { appName } from './steam/app';
 import { installContextMenu } from './steam/contextMenu';
 import { installIconOverrides } from './steam/icons';
-import { Page, ROUTE, openWindow, setPageRenderer } from './steam/window';
-import { ArtworkManager } from './ui/ArtworkManager';
+import { Page, ROUTE } from './steam/window';
+import { menuActions } from './menuActions';
 import { SettingsPage } from './ui/Settings';
 
 const PluginIcon = () => (
@@ -17,10 +16,6 @@ const PluginIcon = () => (
 	</svg>
 );
 
-function openArtwork(appid: number) {
-	openWindow(appid, `Quick SteamGrid — ${appName(appid)}`, <ArtworkManager appid={appid} />);
-}
-
 export default definePlugin(() => {
 	// Icons first: Steam asks for them as soon as the library list renders.
 	try {
@@ -31,11 +26,10 @@ export default definePlugin(() => {
 	}
 	loadSettings();
 
-	setPageRenderer((appid) => <ArtworkManager appid={appid} />);
 	routerHook.addRoute(ROUTE, Page, { exact: true });
 
 	try {
-		installContextMenu(openArtwork);
+		installContextMenu(menuActions);
 	} catch (e) {
 		// A Steam update moved the menu: the rest of the plugin still works.
 		console.error('[Quick SteamGrid] context menu not installed', e);
