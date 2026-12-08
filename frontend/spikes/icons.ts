@@ -1,0 +1,162 @@
+import { callJson, record } from './report';
+import { SC, appStore, overview } from './steam';
+
+// Icon checks: overriding Steam-game icons inside the UI and real .ico files for shortcuts.
+
+const overrides = new Map<number, string>();
+const calls = new Map<number, number>();
+let unpatch: (() => void) | null = null;
+
+function owner(obj: any, name: string) {
+	for (let p = obj; p; p = Object.getPrototypeOf(p)) {
+		if (Object.prototype.hasOwnProperty.call(p, name)) return p;
+	}
+	return null;
+}
+
+export function installIconOverride() {
+	if (unpatch) return 'already installed';
+	const store = appStore();
+	const iconOwner = owner(store, 'GetIconURLForApp');
+	const cachedOwner = owner(store, 'GetCachedIconURLsForApp');
+	if (!iconOwner) throw new Error('GetIconURLForApp not found');
+	const origIcon = iconOwner.GetIconURLForApp;
+	const origCached = cachedOwner?.GetCachedIconURLsForApp;
+	const hit = (id: number) => calls.set(id, (calls.get(id) ?? 0) + 1);
+
+	iconOwner.GetIconURLForApp = function (app: any) {
+		const url = overrides.get(app?.appid);
+		if (url) {
+			hit(app.appid);
+			return url;
+		}
+		return origIcon.call(this, app);
+	};
+	if (cachedOwner) {
+		cachedOwner.GetCachedIconURLsForApp = function (app: any) {
+			const url = overrides.get(app?.appid);
+			if (url) {
+				hit(app.appid);
+				return [url];
+			}
+			return origCached.call(this, app);
+		};
+	}
+	unpatch = () => {
+		iconOwner.GetIconURLForApp = origIcon;
+		if (cachedOwner) cachedOwner.GetCachedIconURLsForApp = origCached;
+		unpatch = null;
+	};
+	return iconOwner === store ? 'patched instance' : 'patched prototype';
+}
+
+export function drawTestIcon(ctx: CanvasRenderingContext2D, size: number) {
+	ctx.fillStyle = '#d6249f';
+	ctx.fillRect(0, 0, size, size);
+	ctx.fillStyle = '#ffffff';
+	ctx.font = `bold ${Math.round(size * 0.7)}px sans-serif`;
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.fillText('Q', size / 2, size / 2 + size * 0.04);
+}
+
+function canvasPng(size: number): Promise<Uint8Array> {
+	const c = document.createElement('canvas');
+	c.width = c.height = size;
+	drawTestIcon(c.getContext('2d')!, size);
+	return new Promise((resolve, reject) =>
+		c.toBlob((b) => (b ? b.arrayBuffer().then((buf) => resolve(new Uint8Array(buf))) : reject(new Error('toBlob failed'))), 'image/png'),
+	);
+}
+
+export function testIconDataUrl(size = 64) {
+	const c = document.createElement('canvas');
+	c.width = c.height = size;
+	drawTestIcon(c.getContext('2d')!, size);
+	return c.toDataURL('image/png');
+}
+
+/** Multi-size .ico with PNG frames (Windows Vista+). */
+export async function makeIco(sizes = [16, 24, 32, 48, 64, 128, 256]) {
+	const frames = await Promise.all(sizes.map(canvasPng));
+	const headerSize = 6 + 16 * sizes.length;
+	const total = headerSize + frames.reduce((n, f) => n + f.length, 0);
+	const out = new Uint8Array(total);
+	const view = new DataView(out.buffer);
+	view.setUint16(0, 0, true);
+	view.setUint16(2, 1, true);
+	view.setUint16(4, sizes.length, true);
+	let offset = headerSize;
+	sizes.forEach((size, i) => {
+		const e = 6 + 16 * i;
+		view.setUint8(e, size >= 256 ? 0 : size);
+		view.setUint8(e + 1, size >= 256 ? 0 : size);
+		view.setUint16(e + 4, 1, true);
+		view.setUint16(e + 6, 32, true);
+		view.setUint32(e + 8, frames[i].length, true);
+		view.setUint32(e + 12, offset, true);
+		out.set(frames[i], offset);
+		offset += frames[i].length;
+	});
+	return out;
+}
+
+export function toBase64(bytes: Uint8Array) {
+	let s = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return btoa(s);
+}
+
+/** Forces a re-render of one app by briefly changing an observable field. */
+function nudge(appid: number) {
+	const ov = overview(appid);
+	if (!ov) return 'no overview';
+	const hash = ov.icon_hash;
+	ov.icon_hash = `${hash}-qsg`;
+	setTimeout(() => {
+		ov.icon_hash = hash;
+	}, 60);
+	return 'nudged icon_hash';
+}
+
+export function overrideIcon(appid: number, url: string, withNudge: boolean) {
+	const how = installIconOverride();
+	overrides.set(appid, url);
+	calls.set(appid, 0);
+	const nudged = withNudge ? nudge(appid) : 'no nudge';
+	setTimeout(() => record(`icon_override_${appid}`, { how, url: url.slice(0, 80), nudged, calls_after_3s: calls.get(appid) ?? 0 }), 3000);
+}
+
+export function clearIconOverride(appid: number) {
+	overrides.delete(appid);
+	nudge(appid);
+	if (overrides.size === 0) unpatch?.();
+	record(`icon_override_${appid}_cleared`, { remaining: overrides.size });
+}
+
+export function iconCallCounts() {
+	return Object.fromEntries(calls);
+}
+
+export async function setTestShortcutIcon(appid: number) {
+	const ico = await makeIco();
+	const written = await callJson(backend.spike_write_b64(`shortcut-${appid}.ico`, toBase64(ico)));
+	if (written.error) throw new Error(written.error);
+	const before = appStore().GetIconURLForApp(overview(appid));
+	SC.Apps.SetShortcutIcon(appid, written.path);
+	setTimeout(() => {
+		const ov = overview(appid);
+		record(`shortcut_icon_${appid}`, {
+			ico_bytes: ico.length,
+			written,
+			before: String(before).slice(0, 120),
+			after: String(appStore().GetIconURLForApp(ov)).slice(0, 120),
+			icon_data_format: ov?.icon_data_format,
+		});
+	}, 2000);
+}
+
+export function restoreShortcutIcon(appid: number, original: string) {
+	SC.Apps.SetShortcutIcon(appid, original);
+	record(`shortcut_icon_${appid}_restored`, { original });
+}
