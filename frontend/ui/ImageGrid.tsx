@@ -1,0 +1,224 @@
+import { DialogButton, Focusable, SteamSpinner } from 'millennium';
+import { useEffect, useRef, useState } from 'react';
+import { searchParams, type AssetDef, type Filters } from '../core/assets';
+import { t } from '../i18n';
+import { api, type SgdbImage } from '../sgdb/api';
+import { ACCENT, Message, RemoteImage, errorText } from './common';
+
+const MIN_CARD: Record<string, number> = { capsule: 150, header: 260, hero: 340, logo: 220, icon: 110 };
+
+function Card({
+	aspect,
+	selected,
+	onSelect,
+	onApply,
+	children,
+	label,
+	onHover,
+}: {
+	aspect: number;
+	selected: boolean;
+	onSelect: () => void;
+	onApply?: () => void;
+	children: React.ReactNode;
+	label?: string;
+	/** Mouse over or gamepad focus: shown in the preview. */
+	onHover?: () => void;
+}) {
+	return (
+		<Focusable
+			data-qsg-card=""
+			data-qsg-selected={selected ? 'true' : undefined}
+			onMouseEnter={onHover}
+			onGamepadFocus={onHover}
+			onActivate={onSelect}
+			onClick={onSelect}
+			onDoubleClick={onApply}
+			onSecondaryButton={onApply}
+			style={{
+				position: 'relative',
+				aspectRatio: String(aspect),
+				borderRadius: 4,
+				overflow: 'hidden',
+				cursor: 'pointer',
+				background: 'rgba(255,255,255,0.04)',
+				outline: selected ? `3px solid ${ACCENT}` : 'none',
+				outlineOffset: 2,
+			}}
+		>
+			{children}
+			{label && (
+				<div style={{ position: 'absolute', left: 0, top: 0, padding: '2px 8px', fontSize: 11, fontWeight: 600, background: 'rgba(0,0,0,0.7)', borderBottomRightRadius: 4 }}>
+					{label}
+				</div>
+			)}
+		</Focusable>
+	);
+}
+
+const fit = (logo: boolean): React.CSSProperties => ({
+	width: '100%',
+	height: '100%',
+	objectFit: logo ? 'contain' : 'cover',
+	display: 'block',
+	padding: logo ? 12 : 0,
+	boxSizing: 'border-box',
+});
+
+/** Logos are often white or black: a mid-tone backdrop keeps both visible. */
+const LOGO_BG = 'linear-gradient(135deg, #3b4252 0%, #5c6370 100%)';
+
+export function ImageGrid({
+	def,
+	gameId,
+	filters,
+	current,
+	selected,
+	onSelect,
+	onApply,
+	onResetFilters,
+	focusRequest,
+	extra = [],
+	onHover,
+}: {
+	def: AssetDef;
+	gameId: number;
+	filters: Filters;
+	current: { url: string | null; custom: boolean };
+	selected: SgdbImage | null;
+	onSelect: (img: SgdbImage | null) => void;
+	onApply: (img: SgdbImage) => void;
+	onResetFilters: () => void;
+	/** Changes when the focus should move onto the selected card (after LB/RB). */
+	focusRequest: number;
+	/** Cards shown right after "Current" (e.g. Steam's own icon), with their label. */
+	extra?: { image: SgdbImage; label: string }[];
+	/** The card under the mouse or gamepad focus (null: the current image). */
+	onHover?: (img: SgdbImage | null) => void;
+}) {
+	const [images, setImages] = useState<SgdbImage[]>([]);
+	const [total, setTotal] = useState(0);
+	const [page, setPage] = useState(0);
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState('');
+	const request = useRef(0);
+	const sentinel = useRef<HTMLDivElement>(null);
+	const params = JSON.stringify(searchParams(def, filters));
+	const key = `${gameId}|${def.kind}|${params}`;
+	const [loadedFor, setLoadedFor] = useState('');
+	const root = useRef<HTMLDivElement>(null);
+	const pendingFocus = useRef(false);
+
+	const load = async (p: number, reset: boolean) => {
+		const id = ++request.current;
+		setLoading(true);
+		setError('');
+		const r = await api.images(def.endpoint, gameId, JSON.parse(params), p);
+		if (id !== request.current) return;
+		setLoading(false);
+		setLoadedFor(key);
+		if (!r.ok) return setError(errorText(r.error));
+		setImages((prev) => (reset ? r.images : [...prev, ...r.images.filter((i) => !prev.some((x) => x.id === i.id))]));
+		setTotal(r.total);
+		setPage(p);
+	};
+
+	useEffect(() => {
+		setImages([]);
+		setTotal(0);
+		load(0, true);
+	}, [gameId, def.kind, params]);
+
+	useEffect(() => {
+		if (focusRequest) pendingFocus.current = true;
+	}, [focusRequest]);
+
+	// Focus the selected card once this tab's images are in; the first card if it is gone.
+	useEffect(() => {
+		const el = root.current;
+		if (!pendingFocus.current || !el) return;
+		const target = el.querySelector<HTMLElement>('[data-qsg-selected="true"]');
+		if (!target && (loading || loadedFor !== key)) return;
+		pendingFocus.current = false;
+		(target ?? el.querySelector<HTMLElement>('[data-qsg-card]'))?.focus();
+	});
+
+	const more = images.length < total;
+	// Load the next page when the end of the grid scrolls into view.
+	useEffect(() => {
+		const el = sentinel.current;
+		if (!el || !more || loading) return undefined;
+		const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && load(page + 1, false), { rootMargin: '400px' });
+		io.observe(el);
+		return () => io.disconnect();
+	}, [more, loading, page, images.length]);
+
+	// Logos and icons are transparent: a mid-tone backdrop and no cropping.
+	const logo = def.kind === 'logo' || def.kind === 'icon';
+	const picture = (src: string) => (
+		<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
+			<RemoteImage src={src} style={fit(logo)} />
+		</div>
+	);
+	return (
+		<div ref={root} onMouseLeave={() => onHover?.(null)}>
+			<Focusable
+				flow-children="grid"
+				style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD[def.kind]}px, 1fr))`, gap: 12, padding: 8 }}
+			>
+				<Card
+					aspect={def.aspect}
+					selected={selected === null}
+					onSelect={() => onSelect(null)}
+					onHover={() => onHover?.(null)}
+					label={current.custom ? t('grid.current') : t('grid.default')}
+				>
+					{current.url ? picture(current.url) : <div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }} />}
+				</Card>
+				{[...extra, ...images.map((image) => ({ image, label: '' }))].map(({ image, label }) => (
+					<Card
+						key={image.id}
+						aspect={def.aspect}
+						selected={selected?.id === image.id}
+						onSelect={() => onSelect(image)}
+						onApply={() => onApply(image)}
+						onHover={() => onHover?.(image)}
+						label={label || undefined}
+					>
+						{picture(image.thumb || image.url)}
+					</Card>
+				))}
+			</Focusable>
+			<div ref={sentinel} />
+			<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 12, color: '#8b929a' }}>
+				{loading && <SteamSpinner style={{ height: 32, width: 32 }} />}
+				{!loading && error && (
+					<>
+						<span style={{ color: '#ff7b7b' }}>{error}</span>
+						<DialogButton style={{ width: 'auto' }} onClick={() => load(images.length ? page + 1 : 0, !images.length)}>
+							{t('error.retry')}
+						</DialogButton>
+					</>
+				)}
+				{!loading && !error && images.length === 0 && (
+					<Message>
+						{t('grid.empty')}{' '}
+						<DialogButton style={{ width: 'auto', display: 'inline-block', marginLeft: 8 }} onClick={onResetFilters}>
+							{t('grid.resetFilters')}
+						</DialogButton>
+					</Message>
+				)}
+				{!loading && !error && images.length > 0 && (
+					<>
+						<span>{t('grid.count', { shown: images.length, total })}</span>
+						{more && (
+							<DialogButton style={{ width: 'auto' }} onClick={() => load(page + 1, false)}>
+								{t('grid.more')}
+							</DialogButton>
+						)}
+					</>
+				)}
+			</div>
+		</div>
+	);
+}
