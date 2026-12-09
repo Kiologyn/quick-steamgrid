@@ -253,7 +253,7 @@ export function ImageGrid({
 					<>
 						<span>
 							{t('grid.count', { shown: images.length, total: !more ? images.length : (available ?? '…') })}
-							{total > (available ?? (more ? 0 : images.length)) && ` ${t('grid.countAll', { all: total })}`}
+							{available !== null && total > available && ` ${t('grid.removed', { n: total - available })}`}
 						</span>
 						{more && (
 							<DialogButton style={{ width: 'auto' }} onClick={() => load(page + 1, false)}>
