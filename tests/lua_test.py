@@ -236,10 +236,18 @@ class Backend(unittest.TestCase):
         # Steam now points at our file; a second change must not take it as the original.
         self.write_shortcuts([kv_int("appid", 42), kv_str("Exe", '"C:/g.exe"'), kv_str("icon", first.path)])
         self.fakes.now = 2000
-        self.icons.set_shortcut(self.ACCOUNT, 42, ico)
-        self.assertEqual(self.icon_files(), ["42-2000.ico"])
+        second = self.icons.set_shortcut(self.ACCOUNT, 42, ico)
+        # The file shortcuts.vdf still points at stays until Steam saves the new path.
+        self.assertEqual(self.icon_files(), ["42-1000.ico", "42-2000.ico"])
         e = self.registry(42)
         self.assertEqual((e.kind, e.orig, e.exe, e.v), ("shortcut", "C:/my.ico", "C:/g.exe", 2000))
+        listed = self.icons.shortcut_icons(self.ACCOUNT)["42"]
+        self.assertEqual((listed.path, listed.pointed), (second.path, False))
+        self.write_shortcuts([kv_int("appid", 42), kv_str("Exe", '"C:/g.exe"'), kv_str("icon", second.path)])
+        self.assertTrue(self.icons.shortcut_icons(self.ACCOUNT)["42"].pointed)
+        self.fakes.now = 3000
+        self.icons.set_shortcut(self.ACCOUNT, 42, ico)
+        self.assertEqual(self.icon_files(), ["42-2000.ico", "42-3000.ico"])
 
     def test_shortcut_reset_restores_original_else_exe(self):
         ico = base64.b64encode(b"x").decode()

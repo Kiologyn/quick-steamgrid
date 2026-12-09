@@ -67,12 +67,19 @@ function M.grid_file(account_id, appid, type_)
 end
 
 --- Remembers the current state of (appid, type) before a change. `run` groups bulk changes.
-function M.backup(account_id, appid, type_, run)
+--- `file` overrides the file to keep: a path, or false for "no custom file" (a
+--- shortcut's icon is a .ico of ours, not a grid file).
+function M.backup(account_id, appid, type_, run, file)
     if not M.SUFFIX[type_] then return { ok = false, error = "bad_value" } end
     local list = M.load()
     local id = tostring(utils.time_ms()) .. "-" .. (#list + 1)
     local entry = { id = id, appid = math.floor(appid), type = type_, at = os.time(), run = run ~= "" and run or nil }
-    local path, ext = M.grid_file(account_id, appid, type_)
+    local path, ext
+    if file == nil then
+        path, ext = M.grid_file(account_id, appid, type_)
+    elseif file then
+        path, ext = file, file:match("%.(%w+)$") or "png"
+    end
     if path then
         local data = read_binary(path)
         if data and write_binary(fs.join(dir(), id .. "." .. ext), data) then entry.ext = ext end

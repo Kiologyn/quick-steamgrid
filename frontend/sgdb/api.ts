@@ -109,6 +109,12 @@ export const api = {
 		return r.ok ? { ...r, icons: r.icons && typeof r.icons === 'object' && !Array.isArray(r.icons) ? r.icons : {} } : r;
 	},
 
+	/** Shortcuts with a custom icon: appid → its .ico and whether shortcuts.vdf points at it. */
+	async shortcutIcons(account: string): Promise<Record<string, { path: string; pointed: boolean }>> {
+		const r = await call<Result<{ shortcuts: Record<string, { path: string; pointed: boolean }> }>>(backend.icons_shortcuts(account));
+		return r.ok && r.shortcuts && !Array.isArray(r.shortcuts) ? r.shortcuts : {};
+	},
+
 	setGameIcon: (account: string, appid: number, pngB64: string) => call<Result<{ v: number }>>(backend.icon_set_game(account, appid, pngB64)),
 
 	setShortcutIcon: (account: string, appid: number, icoB64: string) =>

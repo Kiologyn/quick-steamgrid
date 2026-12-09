@@ -23,6 +23,32 @@ export async function loadIcons() {
 	setIconOverrides(games);
 	await loadSettings();
 	if (currentSettings()?.deepIcons) followIconHashes();
+	refreshShortcutIcons();
+}
+
+/**
+ * After a restart Steam sometimes shows a shortcut's old icon, or none, until the
+ * next one: once the library is loaded, point each shortcut at its .ico again
+ * (if shortcuts.vdf missed the change) and have Steam read the icon anew.
+ */
+function refreshShortcutIcons() {
+	let tries = 0;
+	const timer = setInterval(async () => {
+		const account = accountId();
+		if ((!account || !appStore()) && ++tries < 60) return;
+		clearInterval(timer);
+		const list = await api.shortcutIcons(account);
+		for (const [id, { path }] of Object.entries(list)) {
+			const appid = Number(id);
+			for (let i = 0; i < 30 && !overview(appid); i++) await new Promise((r) => setTimeout(r, 1000));
+			if (!overview(appid)) continue;
+			try {
+				setShortcutIcon(appid, path);
+			} catch (e) {
+				log(`shortcut icon of ${id} not refreshed`, e);
+			}
+		}
+	}, 1000);
 }
 
 export const hasCustomIcon = (appid: number) => !!registry[String(appid)];

@@ -132,6 +132,13 @@ end
 
 ---@ffi
 ---@param account_id string
+---@return string
+function icons_shortcuts(account_id)
+    return json.encode({ ok = true, shortcuts = icons.shortcut_icons(tostring(account_id)) })
+end
+
+---@ffi
+---@param account_id string
 ---@param appid number Steam game appid
 ---@param b64 string PNG, base64
 ---@return string
@@ -257,7 +264,12 @@ end
 ---@param run string bulk run id or ""
 ---@return string
 function history_backup(account_id, appid, asset_type, run)
-    return json.encode(history.backup(tostring(account_id), appid, math.floor(asset_type), tostring(run or "")))
+    local file = nil
+    -- Shortcut appids have the high bit set; their icon is our .ico, not a grid file.
+    if math.floor(asset_type) == 4 and tonumber(appid) >= 2147483648 then
+        file = icons.shortcut_file(appid) or false
+    end
+    return json.encode(history.backup(tostring(account_id), appid, math.floor(asset_type), tostring(run or ""), file))
 end
 
 ---@ffi
