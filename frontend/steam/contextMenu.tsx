@@ -1,4 +1,4 @@
-import { MenuGroup, MenuItem, afterPatch, fakeRenderComponent, findInReactTree, findInTree, findModuleByExport } from 'millennium';
+import { MenuGroup, MenuItem, MenuSeparator, afterPatch, fakeRenderComponent, findInReactTree, findInTree, findModuleByExport } from 'millennium';
 import { t } from '../i18n';
 
 // Adds a "Quick SteamGrid" submenu to a game's context menu (desktop and Big Picture)
@@ -37,6 +37,9 @@ export interface MenuActions {
 	bulk(appid: number): void;
 }
 
+/** Groups: the window, quick actions, bulk. Left out if this Steam build has no separator. */
+const separator = () => (typeof MenuSeparator === 'function' || typeof MenuSeparator === 'object' ? <MenuSeparator /> : null);
+
 function entry(appid: number, a: MenuActions) {
 	const open = () => a.open(appid);
 	if (typeof MenuGroup !== 'function' && typeof MenuGroup !== 'object') {
@@ -50,11 +53,13 @@ function entry(appid: number, a: MenuActions) {
 	return (
 		<MenuGroup key={KEY} label={t('menu.group')}>
 			<MenuItem onSelected={open}>{t('menu.artwork')}</MenuItem>
+			{separator()}
 			<MenuItem onSelected={() => a.originals(appid)}>{t('menu.originals')}</MenuItem>
 			<MenuItem onSelected={() => a.fill(appid)}>{t('menu.fill')}</MenuItem>
 			<MenuItem onSelected={() => a.resetAll(appid)}>{t('menu.resetAll')}</MenuItem>
-			<MenuItem onSelected={() => a.toggleSkip(appid)}>{a.isSkipped(appid) ? t('menu.unskip') : t('menu.skip')}</MenuItem>
+			{separator()}
 			<MenuItem onSelected={() => a.bulk(appid)}>{t('menu.bulk')}</MenuItem>
+			<MenuItem onSelected={() => a.toggleSkip(appid)}>{a.isSkipped(appid) ? t('menu.unskip') : t('menu.skip')}</MenuItem>
 		</MenuGroup>
 	);
 }
