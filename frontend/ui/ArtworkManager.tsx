@@ -28,6 +28,8 @@ const PREVIEW_KEY = 'quick-steamgrid.preview';
 
 /** Keeps the popup's title-bar drag area from swallowing clicks on controls under it. */
 const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
+/** Steam's invisible title bar (z-index 2) covers the top of the window: this lifts controls above it. */
+const ABOVE_TITLE_BAR: React.CSSProperties = { ...NO_DRAG, position: 'relative', zIndex: 3 };
 
 /** `info`: nothing changed (red like an error, but not kept as long). */
 type Status = { text: string; error?: boolean; info?: boolean; undo?: boolean };
@@ -90,6 +92,7 @@ function useGamepad() {
 
 /** In Big Picture the tabs are left out of the focus path: LB/RB switch them. */
 const TOP_BUTTON: React.CSSProperties = { width: 'auto', minWidth: 0, padding: '4px 14px' };
+const FOOTER_BUTTON: React.CSSProperties = { width: 'auto', minWidth: 0, paddingLeft: 18, paddingRight: 18 };
 
 function Tabs({ active, onChange, gamepad, children }: { active: AssetKind; onChange: (k: AssetKind) => void; gamepad: boolean; children?: React.ReactNode }) {
 	return (
@@ -469,7 +472,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			<div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
 				<div style={{ flex: 1, fontSize: 22, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
 				{found && (
-					<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none', ...NO_DRAG }}>
+					<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none', ...ABOVE_TITLE_BAR }}>
 						<DialogButton style={TOP_BUTTON} disabled={busy} onClick={auto}>
 							{t('menu.auto')}
 						</DialogButton>
@@ -533,10 +536,10 @@ export function ArtworkManager({ appid }: { appid: number }) {
 							</DialogButton>
 						)}
 					</div>
-					<DialogButton style={{ width: 'auto' }} onClick={() => setShowHistory(!showHistory)}>
+					<DialogButton style={FOOTER_BUTTON} onClick={() => setShowHistory(!showHistory)}>
 						{showHistory ? <WithIcon icon={<BackIcon />}>{t('history.close')}</WithIcon> : <WithIcon icon={<HistoryIcon />}>{t('history.open')}</WithIcon>}
 					</DialogButton>
-					<DialogButton style={{ width: 'auto' }} disabled={busy || !current.custom || showHistory} onClick={reset}>
+					<DialogButton style={FOOTER_BUTTON} disabled={busy || !current.custom || showHistory} onClick={reset}>
 						{t('footer.reset')}
 					</DialogButton>
 				</Focusable>
