@@ -16,6 +16,7 @@ import { DEFAULT_LOGO_POSITION, logoPosition, officialLogoPosition, saveLogoPosi
 import { ACCENT, Message, errorText } from './common';
 import { GamePicker } from './GamePicker';
 import { HistoryPanel } from './HistoryPanel';
+import { BackIcon, EyeIcon, FolderIcon, HistoryIcon, SwapIcon, UndoIcon, WithIcon } from './icons';
 import { ImageGrid } from './ImageGrid';
 import { KeyField } from './KeyField';
 import { LogoEditor } from './LogoEditor';
@@ -90,17 +91,6 @@ function useGamepad() {
 /** In Big Picture the tabs are left out of the focus path: LB/RB switch them. */
 const TOP_BUTTON: React.CSSProperties = { width: 'auto', minWidth: 0, padding: '4px 14px' };
 
-/** The preview toggle: an eye, struck through while the preview is hidden. */
-function EyeIcon({ off }: { off: boolean }) {
-	return (
-		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-			<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-			<circle cx="12" cy="12" r="3" />
-			{off && <line x1="3" y1="3" x2="21" y2="21" />}
-		</svg>
-	);
-}
-
 function Tabs({ active, onChange, gamepad, children }: { active: AssetKind; onChange: (k: AssetKind) => void; gamepad: boolean; children?: React.ReactNode }) {
 	return (
 		<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.1)', ...NO_DRAG }}>
@@ -160,8 +150,8 @@ function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filte
 				<>
 					<div style={{ flex: 1 }} />
 					<span style={{ color: '#8b929a', fontSize: 12 }}>{t('file.pasteHint')}</span>
-					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} onClick={onFile}>
-						{t('file.choose')}
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 10px' }} title={t('file.choose')} onClick={onFile}>
+						<FolderIcon />
 					</DialogButton>
 				</>
 			)}
@@ -528,7 +518,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						{t('window.game')}: <span style={{ color: '#dfe3e6' }}>{game.game.name}</span>
 					</span>
 					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px', marginLeft: 8, marginBottom: 4 }} onClick={() => setPicking(true)}>
-						{t('window.changeGame')}
+						<WithIcon icon={<SwapIcon />}>{t('window.changeGame')}</WithIcon>
 					</DialogButton>
 				</Tabs>
 			)}
@@ -539,12 +529,12 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status ? status.text : busy ? t('footer.applying') : details}</span>
 						{status?.undo && (
 							<DialogButton style={{ width: 'auto', minWidth: 0, padding: '2px 12px' }} disabled={busy} onClick={undo}>
-								{t('history.undo')}
+								<WithIcon icon={<UndoIcon />}>{t('history.undo')}</WithIcon>
 							</DialogButton>
 						)}
 					</div>
 					<DialogButton style={{ width: 'auto' }} onClick={() => setShowHistory(!showHistory)}>
-						{showHistory ? t('history.close') : t('history.open')}
+						{showHistory ? <WithIcon icon={<BackIcon />}>{t('history.close')}</WithIcon> : <WithIcon icon={<HistoryIcon />}>{t('history.open')}</WithIcon>}
 					</DialogButton>
 					<DialogButton style={{ width: 'auto' }} disabled={busy || !current.custom || showHistory} onClick={reset}>
 						{t('footer.reset')}

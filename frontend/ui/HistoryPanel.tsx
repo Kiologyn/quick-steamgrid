@@ -4,6 +4,7 @@ import { ASSETS } from '../core/assets';
 import { t, type Key } from '../i18n';
 import { api, type HistoryEntry } from '../sgdb/api';
 import { Message } from './common';
+import { UndoIcon } from './icons';
 
 const kindName = (type: number) => {
 	const kind = ASSETS.find((a) => a.type === type)?.kind;
@@ -33,8 +34,8 @@ export function HistoryPanel({ appid, version, onUndo, busy }: { appid: number; 
 						{e.run && <span style={{ color: '#8b929a' }}> · {t('history.bulk')}</span>}
 					</span>
 					<span style={{ color: '#8b929a', fontSize: 12 }}>{e.ext ? t('history.wasCustom') : t('history.wasDefault')}</span>
-					<DialogButton style={{ width: 'auto', minWidth: 120 }} disabled={busy} onClick={() => onUndo(e)}>
-						{t('history.undo')}
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 10px' }} title={t('history.undo')} disabled={busy} onClick={() => onUndo(e)}>
+						<UndoIcon />
 					</DialogButton>
 				</Focusable>
 			))}
