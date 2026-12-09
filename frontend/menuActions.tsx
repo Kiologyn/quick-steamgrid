@@ -36,7 +36,8 @@ function notify(appid: number, body: string) {
 const kindList = (kinds: AssetKind[]) => kinds.map((k) => t(`asset.${k}` as Key)).join(', ');
 
 function report(appid: number, key: 'toast.originals' | 'toast.filled' | 'toast.removed', kinds: AssetKind[]) {
-	notify(appid, kinds.length ? t(key, { list: kindList(kinds) }) : t('toast.nothing'));
+	const none = key === 'toast.originals' ? t('toast.noOriginals') : t('toast.nothing');
+	notify(appid, kinds.length ? t(key, { list: kindList(kinds) }) : none);
 }
 
 async function guarded(appid: number, fn: () => Promise<void>) {

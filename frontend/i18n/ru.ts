@@ -141,6 +141,7 @@ export const ru: Record<Key, string> = {
 	'toast.originals': 'Поставлено оригинальное: {list}',
 	'toast.filled': 'Заполнено: {list}',
 	'toast.removed': 'Убрано: {list}',
+	'toast.noOriginals': 'Оригинальное оформление не найдено',
 	'toast.nothing': 'Менять нечего',
 	'toast.skip': 'Пропускается в массовых операциях',
 	'toast.unskip': 'Снова участвует в массовых операциях',

@@ -141,6 +141,7 @@ export const en = {
 	'toast.originals': 'Official artwork set: {list}',
 	'toast.filled': 'Added: {list}',
 	'toast.removed': 'Removed: {list}',
+	'toast.noOriginals': 'No official artwork found',
 	'toast.nothing': 'Nothing to change',
 	'toast.skip': 'Skipped in bulk operations',
 	'toast.unskip': 'Included in bulk operations again',
