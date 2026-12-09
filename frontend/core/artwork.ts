@@ -50,6 +50,33 @@ const CUSTOM_GETTERS: Record<ArtType, string> = {
 const CDN = 'https://shared.steamstatic.com/store_item_assets/steam/apps';
 const DEFAULT_FILES: Record<ArtType, string> = { 0: 'library_600x900.jpg', 1: 'library_hero.jpg', 2: 'logo.png', 3: 'header.jpg' };
 
+/**
+ * Steam's own list of default images, as the library uses them. Newer games keep
+ * their assets under hashed names, and the fixed CDN file names may be missing
+ * or out of date, so this is asked first. Steam's lists start with the custom
+ * images, so call it only for an app without them.
+ */
+function steamDefaults(app: any, type: ArtType): string[] {
+	const details = (window as any).appDetailsStore;
+	let all: unknown;
+	switch (type) {
+		case 0:
+			all = appStore()?.GetCachedVerticalCapsuleURL?.(app);
+			break;
+		case 1:
+			all = details?.GetHeroImages?.(app)?.rgHeroImages;
+			break;
+		case 2:
+			all = details?.GetLogoImages?.(app)?.rgLogoImages;
+			break;
+		case 3:
+			all = details?.GetHeaderImages?.(app, false);
+			break;
+	}
+	if (!Array.isArray(all)) return [];
+	return all.filter((u): u is string => typeof u === 'string' && u.length > 0);
+}
+
 /** What the game shows now: the custom image if there is one, else Steam's default (Steam games only). */
 export function currentArtwork(appid: number, type: ArtType, shortcut: boolean): { url: string | null; custom: boolean } {
 	const app = overview(appid);
@@ -59,5 +86,12 @@ export function currentArtwork(appid: number, type: ArtType, shortcut: boolean):
 	} catch {
 		// fall through to the default
 	}
-	return { url: shortcut ? null : `${CDN}/${appid}/${DEFAULT_FILES[type]}`, custom: false };
+	if (shortcut) return { url: null, custom: false };
+	try {
+		const own = app ? steamDefaults(app, type) : [];
+		if (own.length) return { url: own[0], custom: false };
+	} catch {
+		// fall back to the CDN file name
+	}
+	return { url: `${CDN}/${appid}/${DEFAULT_FILES[type]}`, custom: false };
 }

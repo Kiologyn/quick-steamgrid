@@ -128,7 +128,7 @@ export const api = {
 	setShortcutIcon: (account: string, appid: number, icoB64: string) =>
 		call<Result<{ v: number; path: string }>>(backend.icon_set_shortcut(account, appid, icoB64)),
 
-	resetIcon: (account: string, appid: number) => call<Result<{ restore?: string }>>(backend.icon_reset(account, appid)),
+	resetIcon: (account: string, appid: number) => call<Result<{ restore?: string; ico?: string }>>(backend.icon_reset(account, appid)),
 
 	/** Steam data SteamGridDB keeps for a Steam game: icon hashes, logo position. */
 	steamMeta: (appid: number) => call<Result<{ clienticon?: string; icon?: string; logo_position?: string }>>(backend.sgdb_steam_meta(appid)),

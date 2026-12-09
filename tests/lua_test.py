@@ -91,6 +91,83 @@ def shortcuts_vdf(*entries):
     return kv_map("shortcuts", *(kv_map(str(i), *e) for i, e in enumerate(entries))) + b"\x08"
 
 
+def tiny_pe(icons, group_ids=None):
+    """A minimal PE32 file with an icon group (RT_GROUP_ICON 14) over `icons` (RT_ICON 3).
+
+    `icons` maps an icon id to its bytes; `group_ids` lists the ids the group names.
+    """
+    group_ids = group_ids if group_ids is not None else list(icons)
+    va, raw = 0x1000, 0x200
+
+    def directory(entries):
+        # entries: (id, offset, is_subdir)
+        out = struct.pack("<IIHHHH", 0, 0, 0, 0, 0, len(entries))
+        for i, off, sub in entries:
+            out += struct.pack("<II", i, off | (0x80000000 if sub else 0))
+        return out
+
+    group = struct.pack("<HHH", 0, 1, len(group_ids))
+    for n, i in enumerate(group_ids):
+        size = len(icons.get(i, b""))
+        group += struct.pack("<BBBBHHIH", 16 + n, 16 + n, 0, 0, 1, 32, size, i)
+    blobs = [(("icon", i), data) for i, data in icons.items()] + [(("group", 1), group)]
+
+    # Layout: root, two type dirs, name dirs, language dirs, leaves, data.
+    root_size = 16 + 2 * 8
+    type_icon_size = 16 + len(icons) * 8
+    type_group_size = 16 + 8
+    lang_size = 16 + 8
+    leaf_size = 16
+    off = root_size
+    type_icon_off = off
+    off += type_icon_size
+    type_group_off = off
+    off += type_group_size
+    lang_offs = {}
+    for key, _ in blobs:
+        lang_offs[key] = off
+        off += lang_size
+    leaf_offs = {}
+    for key, _ in blobs:
+        leaf_offs[key] = off
+        off += leaf_size
+    data_offs = {}
+    for key, data in blobs:
+        data_offs[key] = off
+        off += len(data) + (-len(data) % 4)
+
+    rsrc = directory([(3, type_icon_off, True), (14, type_group_off, True)])
+    rsrc += directory([(i, lang_offs[("icon", i)], True) for i in icons])
+    rsrc += directory([(1, lang_offs[("group", 1)], True)])
+    for key, _ in blobs:
+        rsrc += directory([(1033, leaf_offs[key], False)])
+    for key, data in blobs:
+        rsrc += struct.pack("<IIII", va + data_offs[key], len(data), 0, 0)
+    for key, data in blobs:
+        rsrc += data + b"\0" * (-len(data) % 4)
+
+    dos = b"MZ" + b"\0" * 58 + struct.pack("<I", 64)
+    coff = struct.pack("<HHIIIHH", 0x14C, 1, 0, 0, 0, 224, 0x102)
+    opt = bytearray(224)
+    struct.pack_into("<H", opt, 0, 0x10B)
+    struct.pack_into("<II", opt, 96 + 16, va, len(rsrc))
+    section = b".rsrc\0\0\0" + struct.pack("<IIIIIIHHI", len(rsrc), va, len(rsrc), raw, 0, 0, 0, 0, 0x40000040)
+    head = dos + b"PE\0\0" + coff + bytes(opt) + section
+    return head + b"\0" * (raw - len(head)) + rsrc
+
+
+def ico_images(data):
+    """Checks an .ico file's layout and returns its images."""
+    reserved, kind, count = struct.unpack_from("<HHH", data, 0)
+    assert (reserved, kind) == (0, 1) and count > 0
+    images = []
+    for n in range(count):
+        size, offset = struct.unpack_from("<II", data, 6 + n * 16 + 8)
+        assert offset + size <= len(data)
+        images.append(data[offset:offset + size])
+    return images
+
+
 class Backend(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp().replace("\\", "/")
@@ -263,6 +340,64 @@ class Backend(unittest.TestCase):
         self.icons.set_shortcut(self.ACCOUNT, 8, base64.b64encode(b"x").decode())
         self.assertEqual(self.registry(8).orig, "")
         self.assertEqual(self.icons.reset(self.ACCOUNT, 8).restore, "C:/g.exe")
+
+    # exeicon.lua
+
+    def extract(self, path):
+        """Runs exeicon.extract and returns its bytes (None when it gives nil)."""
+        out = os.path.join(self.tmp, "out.ico").replace("\\", "/")
+        if os.path.exists(out):
+            os.remove(out)
+        self.lua.execute(
+            "local p, out = ...; local b = require('exeicon').extract(p)"
+            " if b then local f = io.open(out, 'wb'); f:write(b); f:close() end",
+            path, out,
+        )
+        if not os.path.exists(out):
+            return None
+        with open(out, "rb") as f:
+            return f.read()
+
+    def write_file(self, name, data):
+        path = os.path.join(self.tmp, name).replace("\\", "/")
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def test_exe_icon_group_becomes_ico_in_group_order(self):
+        icons = {5: b"\x89PNG\r\n\x1a\nbig", 2: struct.pack("<I", 40) + b"small-bmp"}
+        exe = self.write_file("game.exe", tiny_pe(icons, group_ids=[5, 2]))
+        ico = self.extract(exe)
+        self.assertEqual(ico_images(ico), [icons[5], icons[2]])
+        # The entry keeps the group's width and height.
+        self.assertEqual(ico[6:8], bytes([16, 16]))
+
+    def test_exe_icon_quoted_path(self):
+        exe = self.write_file("q.exe", tiny_pe({1: b"\x89PNGx"}))
+        self.assertEqual(ico_images(self.extract('"' + exe + '"')), [b"\x89PNGx"])
+
+    def test_exe_icon_nil_for_broken_or_other_files(self):
+        good = tiny_pe({1: b"\x89PNGx"})
+        self.assertIsNone(self.extract(self.write_file("text.exe", b"not a program")))
+        self.assertIsNone(self.extract(self.write_file("cut.exe", good[:300])))
+        self.assertIsNone(self.extract(self.write_file("missing.exe", tiny_pe({1: b"x"}, group_ids=[9]))))
+        self.assertIsNone(self.extract(self.write_file("game.bat", good)))
+        self.assertIsNone(self.extract(os.path.join(self.tmp, "none.exe").replace("\\", "/")))
+
+    @unittest.skipUnless(os.path.exists("C:/Windows/regedit.exe"), "needs Windows")
+    def test_exe_icon_from_real_windows_programs(self):
+        for exe in ("C:/Windows/regedit.exe", "C:/Windows/explorer.exe"):
+            images = ico_images(self.extract(exe))
+            for img in images:
+                self.assertTrue(img.startswith(b"\x89PNG") or struct.unpack_from("<I", img)[0] == 40, exe)
+
+    def test_shortcut_reset_sends_the_exe_icon(self):
+        exe = self.write_file("g.exe", tiny_pe({1: b"\x89PNGx"}))
+        self.write_shortcuts([kv_int("appid", 9), kv_str("Exe", '"' + exe + '"'), kv_str("icon", "")])
+        self.icons.set_shortcut(self.ACCOUNT, 9, base64.b64encode(b"x").decode())
+        r = self.icons.reset(self.ACCOUNT, 9)
+        self.assertEqual(r.restore, exe)
+        self.assertEqual(ico_images(base64.b64decode(r.ico)), [b"\x89PNGx"])
 
     def test_game_icon_goes_to_grid_and_reset_removes_it(self):
         png = b"\x89PNG\r\n\x1a\nicon"

@@ -174,9 +174,10 @@ export async function applyIcon(appid: number, src: ImageSource) {
 	const image = await decode(src);
 	try {
 		if (isShortcut(appid)) {
-			const r = await api.setShortcutIcon(accountId(), appid, bytesToBase64(await icoOf(image)));
+			const ico = bytesToBase64(await icoOf(image));
+			const r = await api.setShortcutIcon(accountId(), appid, ico);
 			if (!r.ok) throw new Error(r.error);
-			setShortcutIcon(appid, r.path);
+			setShortcutIcon(appid, r.path, ico);
 			registry[String(appid)] = { v: r.v, kind: 'shortcut' };
 		} else {
 			const png = await squarePng(image, 256);
@@ -199,7 +200,8 @@ export async function resetIcon(appid: number) {
 	if (isShortcut(appid)) {
 		const target = r.restore || shortcutExe(appid);
 		if (!target) throw new Error('no_original_icon');
-		setShortcutIcon(appid, target);
+		// The backend reads the old icon or the exe's own one; Steam may not send it.
+		setShortcutIcon(appid, target, r.restore ? r.ico : undefined);
 	} else {
 		setIconOverride(appid, null);
 	}

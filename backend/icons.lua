@@ -12,6 +12,7 @@
 local millennium = require("millennium")
 local fs         = require("fs")
 local utils      = require("utils")
+local exeicon    = require("exeicon")
 
 local M = {}
 
@@ -335,8 +336,18 @@ function M.shortcut_icons(account_id)
     return out
 end
 
+--- The picture of an icon path as .ico bytes: an .ico file as it is, an .exe or
+--- .dll's main icon; nil for anything else.
+local function icon_bytes(path)
+    if type(path) ~= "string" or path == "" then return nil end
+    local plain = path:gsub('^%s*"(.-)"%s*$', "%1")
+    if plain:lower():match("%.ico$") then return read_binary(plain) end
+    return exeicon.extract(plain)
+end
+
 --- Forgets the custom icon. For a shortcut returns `restore`: the path to set back
---- (its old icon, else its exe; "" if unknown).
+--- (its old icon, else its exe; "" if unknown), and `ico`: that icon's picture as
+--- .ico bytes in base64 when the plugin can read it (Steam does not always send it).
 function M.reset(account_id, appid)
     local r = M.registry()
     local entry = r[key(appid)]
@@ -350,6 +361,8 @@ function M.reset(account_id, appid)
             restore = sc and (not is_ours(sc.icon) and sc.icon ~= "" and sc.icon or sc.exe) or ""
         end
         out.restore = restore or ""
+        local bytes = icon_bytes(out.restore)
+        if bytes and #bytes > 0 then out.ico = utils.base64_encode(bytes) end
         remove_shortcut_files(appid)
     elseif valid_account(account_id) then
         os.remove(user_config(account_id, "grid", key(appid) .. "_icon.png"))

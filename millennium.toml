@@ -1,7 +1,7 @@
 [plugin]
 id = "com.kiologyn.quick-steamgrid"
 name = "Quick SteamGrid"
-version = "0.1.0-beta.2"
+version = "0.1.0"
 author = "Kiologyn"
 description = "Artwork and icons for your Steam library from SteamGridDB and official sources."
 
