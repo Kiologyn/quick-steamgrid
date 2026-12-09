@@ -41,6 +41,7 @@ export const ru: Record<Key, string> = {
 	'grid.current': 'Сейчас',
 	'grid.default': 'Стандартная Steam',
 	'grid.count': '{shown} из {total}',
+	'grid.none': 'Нет картинки',
 	'grid.countAll': '(всего на SteamGridDB: {all})',
 	'grid.more': 'Показать ещё',
 	'grid.loading': 'Загрузка…',

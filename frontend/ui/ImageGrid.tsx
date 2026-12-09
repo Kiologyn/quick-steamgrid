@@ -27,6 +27,7 @@ function Card({
 	children,
 	label,
 	onHover,
+	empty,
 }: {
 	aspect: number;
 	selected: boolean;
@@ -35,6 +36,8 @@ function Card({
 	label?: string;
 	/** Mouse over or gamepad focus: shown in the preview. */
 	onHover?: () => void;
+	/** No image to wait for: a flat card instead of the loading sheen. */
+	empty?: boolean;
 }) {
 	return (
 		<Focusable
@@ -50,7 +53,7 @@ function Card({
 				borderRadius: 4,
 				overflow: 'hidden',
 				cursor: 'pointer',
-				...SHIMMER,
+				...(empty ? { background: 'rgba(255,255,255,0.04)' } : SHIMMER),
 				outline: selected ? `3px solid ${ACCENT}` : 'none',
 				outlineOffset: 2,
 			}}
@@ -197,8 +200,13 @@ export function ImageGrid({
 					onSelect={() => onSelect(null)}
 					onHover={() => onHover?.(null)}
 					label={current.custom ? t('grid.current') : t('grid.default')}
+					empty={!current.url}
 				>
-					{current.url ? picture(current.url) : <div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }} />}
+					{current.url ? (
+						picture(current.url)
+					) : (
+						<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8b929a', fontSize: 13 }}>{t('grid.none')}</div>
+					)}
 				</Card>
 				{[...extra, ...images.map((image) => ({ image, label: '' }))].map(({ image, label }) => (
 					<Card
