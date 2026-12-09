@@ -29,7 +29,7 @@ function appidFrom(items: any[], fallback: number) {
 
 export interface MenuActions {
 	open(appid: number): void;
-	originals(appid: number): void;
+	auto(appid: number): void;
 	fill(appid: number): void;
 	resetAll(appid: number): void;
 	toggleSkip(appid: number): void;
@@ -54,7 +54,7 @@ function entry(appid: number, a: MenuActions) {
 		<MenuGroup key={KEY} label={t('menu.group')}>
 			<MenuItem onSelected={open}>{t('menu.artwork')}</MenuItem>
 			{separator()}
-			<MenuItem onSelected={() => a.originals(appid)}>{t('menu.originals')}</MenuItem>
+			<MenuItem onSelected={() => a.auto(appid)}>{t('menu.auto')}</MenuItem>
 			<MenuItem onSelected={() => a.fill(appid)}>{t('menu.fill')}</MenuItem>
 			<MenuItem onSelected={() => a.resetAll(appid)}>{t('menu.resetAll')}</MenuItem>
 			{separator()}

@@ -19,7 +19,7 @@ Without a key the plugin still sets official artwork and your own files.
 Right-click a game in the library (or press the menu button on it in Big Picture) and open **Quick SteamGrid**:
 
 - **Artwork…** opens the artwork window.
-- **Official**, **Add missing** and **Reset** work right away, without a window: set the official artwork, add only what the game lacks, or remove your own artwork.
+- **Auto**, **Add missing** and **Reset** work right away, without a window. **Auto** sets the official artwork and the best SteamGridDB images where there is none, replacing your own; **Add missing** adds only what the game lacks; **Reset** removes your own artwork.
 - **Bulk…** opens the bulk wizard.
 - **Skip in bulk** leaves the game out of bulk artwork.
 
