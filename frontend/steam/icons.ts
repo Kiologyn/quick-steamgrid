@@ -227,12 +227,19 @@ export function accountId(): string {
  * Points a shortcut at an icon file and shows it at once: Steam keeps the old
  * icon_data until restart unless it is cleared and requested again.
  */
+const iconRuns = new Map<number, number>();
+let iconRun = 0;
+
 export function setShortcutIcon(appid: number, path: string) {
+	// A newer call (Reset then Auto, say) takes over: the older one stops asking.
+	const run = ++iconRun;
+	iconRuns.set(appid, run);
+	const before = overview(appid)?.icon_data;
 	SteamClient.Apps.SetShortcutIcon(appid, path);
-	const ov = overview(appid);
-	const before = ov?.icon_data;
 	const request = () => {
 		try {
+			// Steam swaps overview objects on updates: always the current one.
+			const ov = overview(appid);
 			if (ov) ov.icon_data = undefined;
 			SteamClient.Apps.RequestIconDataForApp?.(appid);
 		} catch (e) {
@@ -240,18 +247,24 @@ export function setShortcutIcon(appid: number, path: string) {
 		}
 	};
 	request();
-	// Steam sometimes drops the request (e.g. one for the previous icon is still
-	// pending, or the file is read before the path is saved): ask again until the
-	// icon data changes.
-	let tries = 0;
+	// Steam sometimes drops the request (one for the previous icon is still
+	// pending, or the file is read before the path is saved): ask again while the
+	// icon has not changed. An answer to an older request can also come last and
+	// look like a change, so one final request is made in any case.
+	const steps = [800, 1800, 3000];
+	let i = 0;
 	const check = () => {
-		const now = overview(appid)?.icon_data;
-		if (now && now !== before) return;
-		if (++tries > 4) return;
+		if (iconRuns.get(appid) !== run) return;
+		if (i < steps.length) {
+			const now = overview(appid)?.icon_data;
+			if (!now || now === before) request();
+			setTimeout(check, steps[i++]);
+			return;
+		}
 		request();
-		setTimeout(check, 1000 * tries);
+		iconRuns.delete(appid);
 	};
-	setTimeout(check, 800);
+	setTimeout(check, steps[i++]);
 }
 
 /** The shortcut's exe from Steam's app details, the fallback for "back to the exe icon". */
