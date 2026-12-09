@@ -10,7 +10,7 @@ import { saveGame, useSettings } from '../core/settings';
 import { blobToDataUrl } from '../core/source';
 import { t, useLanguage, type Key } from '../i18n';
 import type { HistoryEntry, SgdbGame, SgdbImage } from '../sgdb/api';
-import { appName, isShortcut } from '../steam/app';
+import { EUIMODE_GAMEPAD, appName, isShortcut, uiMode } from '../steam/app';
 import { DEFAULT_LOGO_POSITION, logoPosition, officialLogoPosition, saveLogoPosition, type LogoPosition } from '../steam/logo';
 import { ACCENT, Message, errorText } from './common';
 import { GamePicker } from './GamePicker';
@@ -72,12 +72,27 @@ function synthetic(id: number, url: string, author: string, style = 'custom'): S
 const ORIGINAL_ID = -1;
 const LOCAL_ID = -2;
 
-function Tabs({ active, onChange, children }: { active: AssetKind; onChange: (k: AssetKind) => void; children?: React.ReactNode }) {
+/** Big Picture: the controller moves the focus, there is no mouse or file dialog. */
+function useGamepad() {
+	const [gamepad, setGamepad] = useState(false);
+	useEffect(() => {
+		let live = true;
+		uiMode().then((m) => live && setGamepad(m === EUIMODE_GAMEPAD));
+		return () => {
+			live = false;
+		};
+	}, []);
+	return gamepad;
+}
+
+/** In Big Picture the tabs are left out of the focus path: LB/RB switch them. */
+function Tabs({ active, onChange, gamepad, children }: { active: AssetKind; onChange: (k: AssetKind) => void; gamepad: boolean; children?: React.ReactNode }) {
 	return (
 		<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.1)', ...NO_DRAG }}>
 			{ASSETS.map((a) => (
 				<DialogButton
 					key={a.kind}
+					focusable={!gamepad}
 					onClick={() => onChange(a.kind)}
 					style={{
 						width: 'auto',
@@ -99,7 +114,7 @@ function Tabs({ active, onChange, children }: { active: AssetKind; onChange: (k:
 	);
 }
 
-function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filters: Filters; onChange: (f: Filters) => void; onFile: () => void }) {
+function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filters: Filters; onChange: (f: Filters) => void; onFile?: () => void }) {
 	const def = assetDef(kind);
 	const styles = [{ data: '', label: t('filter.any') }, ...def.styles.map((s) => ({ data: s, label: t(`style.${s}` as Key) }))];
 	const sizes = def.dimensions.map((d) => ({ data: d, label: d ? d.replace('x', '×') : t('filter.any') }));
@@ -126,11 +141,15 @@ function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filte
 				{label(t('filter.humor'))}
 				<Toggle value={filters.humor} onChange={(v) => onChange({ ...filters, humor: v })} />
 			</div>
-			<div style={{ flex: 1 }} />
-			<span style={{ color: '#8b929a', fontSize: 12 }}>{t('file.pasteHint')}</span>
-			<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} onClick={onFile}>
-				{t('file.choose')}
-			</DialogButton>
+			{onFile && (
+				<>
+					<div style={{ flex: 1 }} />
+					<span style={{ color: '#8b929a', fontSize: 12 }}>{t('file.pasteHint')}</span>
+					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} onClick={onFile}>
+						{t('file.choose')}
+					</DialogButton>
+				</>
+			)}
 		</Focusable>
 	);
 }
@@ -141,6 +160,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const hasKey = !!settings?.hasKey;
 	const { state: game, setState: setGame, retry } = useSgdbGame(appid, hasKey);
 	const shortcut = isShortcut(appid);
+	const gamepad = useGamepad();
 	const [kind, setKind] = useState<AssetKind>('capsule');
 	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor }), [settings?.nsfw, settings?.humor]);
 	const [filters, setFilters] = useState<Partial<Record<AssetKind, Filters>>>({});
@@ -180,6 +200,10 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const current = currents[kind];
 
 	useEffect(() => setSelection({}), [gameId]);
+	// Big Picture puts the focus on its search bar: move it into the grid once it is there.
+	useEffect(() => {
+		if (gamepad && found) setFocusRequest((n) => n + 1);
+	}, [gamepad, found]);
 	useEffect(() => setHovered(undefined), [kind]);
 
 	useEffect(() => {
@@ -227,6 +251,13 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			return { text: t('status.applied', { asset: assetName(kind) }), undo: true };
 		});
 
+	/** A click (A in Big Picture) on a card applies it: the preview already showed it. */
+	const choose = (img: SgdbImage | null) => {
+		if (busy) return;
+		setSelected(img);
+		if (img) apply(img);
+	};
+
 	const reset = () =>
 		run(async () => {
 			await resetImage(appid, kind);
@@ -273,7 +304,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		if (!src) return;
 		const img = synthetic(LOCAL_ID, src, t('grid.yourFile'));
 		setLocal((all) => ({ ...all, [kind]: img }));
-		setSelection((all) => ({ ...all, [kind]: img }));
+		choose(img);
 	};
 
 	useEffect(() => {
@@ -332,7 +363,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 
 	const previewImages: PreviewImages = {};
 	for (const k of ALL_KINDS) previewImages[k] = currents[k].url;
-	const shown = hovered === undefined ? selected : hovered;
+	const shown = hovered;
 	if (shown) previewImages[kind] = shown.url.startsWith('data:') ? shown.url : shown.thumb || shown.url;
 
 	// --- Layout -------------------------------------------------------------------
@@ -372,7 +403,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	else
 		body = (
 			<>
-				<FilterBar kind={kind} filters={f} onChange={(nf) => setFilters((all) => ({ ...all, [kind]: nf }))} onFile={() => fileInput.current?.click()} />
+				<FilterBar kind={kind} filters={f} onChange={(nf) => setFilters((all) => ({ ...all, [kind]: nf }))} onFile={gamepad ? undefined : () => fileInput.current?.click()} />
 				{kind === 'icon' && <div style={{ color: '#8b929a', fontSize: 12, paddingBottom: 8 }}>{t(shortcut ? 'icon.noteShortcut' : 'icon.noteGame')}</div>}
 				{kind === 'logo' && (
 					<LogoEditor
@@ -392,22 +423,23 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						current={current}
 						extra={extra}
 						selected={selected}
-						onSelect={setSelected}
+						onSelect={choose}
 						onHover={setHovered}
 						focusRequest={focusRequest}
-						onApply={apply}
 						onResetFilters={() => setFilters((all) => ({ ...all, [kind]: defaults }))}
 					/>
 				</div>
 			</>
 		);
 
-	const details = selected
+	// Details of the image under the mouse or focus, else of the one applied last.
+	const about = hovered ?? selected;
+	const details = about
 		? [
-				selected.width ? `${selected.width}×${selected.height}` : '',
-				t(`style.${selected.style}` as Key) || selected.style,
-				selected.author ? t('footer.author', { author: selected.author }) : '',
-				selected.upvotes || selected.downvotes ? `▲${selected.upvotes} ▼${selected.downvotes}` : '',
+				about.width ? `${about.width}×${about.height}` : '',
+				t(`style.${about.style}` as Key) || about.style,
+				about.author ? t('footer.author', { author: about.author }) : '',
+				about.upvotes || about.downvotes ? `▲${about.upvotes} ▼${about.downvotes}` : '',
 			]
 				.filter(Boolean)
 				.join(' · ')
@@ -450,6 +482,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			{found && (
 				<Tabs
 					active={kind}
+					gamepad={gamepad}
 					onChange={(k) => {
 						setKind(k);
 						setShowHistory(false);
@@ -467,7 +500,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			{found && (
 				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
 					<div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: status ? (status.error ? '#ff7b7b' : '#8fd18f') : '#8b929a' }}>
-						<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status ? status.text : details}</span>
+						<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status ? status.text : busy ? t('footer.applying') : details}</span>
 						{status?.undo && (
 							<DialogButton style={{ width: 'auto', minWidth: 0, padding: '2px 12px' }} disabled={busy} onClick={undo}>
 								{t('history.undo')}
@@ -479,9 +512,6 @@ export function ArtworkManager({ appid }: { appid: number }) {
 					</DialogButton>
 					<DialogButton style={{ width: 'auto' }} disabled={busy || !current.custom || showHistory} onClick={reset}>
 						{t('footer.reset')}
-					</DialogButton>
-					<DialogButton style={{ width: 'auto', minWidth: 140 }} disabled={busy || !selected || showHistory} onClick={() => selected && apply(selected)}>
-						{busy ? t('footer.applying') : t('footer.apply')}
 					</DialogButton>
 				</Focusable>
 			)}

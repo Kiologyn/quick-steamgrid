@@ -11,7 +11,6 @@ function Card({
 	aspect,
 	selected,
 	onSelect,
-	onApply,
 	children,
 	label,
 	onHover,
@@ -19,7 +18,6 @@ function Card({
 	aspect: number;
 	selected: boolean;
 	onSelect: () => void;
-	onApply?: () => void;
 	children: React.ReactNode;
 	label?: string;
 	/** Mouse over or gamepad focus: shown in the preview. */
@@ -33,8 +31,6 @@ function Card({
 			onGamepadFocus={onHover}
 			onActivate={onSelect}
 			onClick={onSelect}
-			onDoubleClick={onApply}
-			onSecondaryButton={onApply}
 			style={{
 				position: 'relative',
 				aspectRatio: String(aspect),
@@ -75,7 +71,6 @@ export function ImageGrid({
 	current,
 	selected,
 	onSelect,
-	onApply,
 	onResetFilters,
 	focusRequest,
 	extra = [],
@@ -87,7 +82,6 @@ export function ImageGrid({
 	current: { url: string | null; custom: boolean };
 	selected: SgdbImage | null;
 	onSelect: (img: SgdbImage | null) => void;
-	onApply: (img: SgdbImage) => void;
 	onResetFilters: () => void;
 	/** Changes when the focus should move onto the selected card (after LB/RB). */
 	focusRequest: number;
@@ -181,7 +175,6 @@ export function ImageGrid({
 						aspect={def.aspect}
 						selected={selected?.id === image.id}
 						onSelect={() => onSelect(image)}
-						onApply={() => onApply(image)}
 						onHover={() => onHover?.(image)}
 						label={label || undefined}
 					>

@@ -46,9 +46,8 @@ export const ru: Record<Key, string> = {
 	'grid.empty': 'Под эти фильтры картинок нет.',
 	'grid.resetFilters': 'Сбросить фильтры',
 
-	'footer.nothing': 'Выберите картинку',
+	'footer.nothing': 'Нажмите на картинку, чтобы поставить её',
 	'footer.author': 'автор {author}',
-	'footer.apply': 'Применить',
 	'footer.applying': 'Применяю…',
 	'footer.reset': 'Вернуть стандартную',
 

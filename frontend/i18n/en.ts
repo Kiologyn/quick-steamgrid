@@ -46,9 +46,8 @@ export const en = {
 	'grid.empty': 'No images match the filters.',
 	'grid.resetFilters': 'Reset filters',
 
-	'footer.nothing': 'Pick an image',
+	'footer.nothing': 'Click an image to apply it',
 	'footer.author': 'by {author}',
-	'footer.apply': 'Apply',
 	'footer.applying': 'Applying…',
 	'footer.reset': 'Reset to default',
 

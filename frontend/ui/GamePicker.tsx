@@ -34,11 +34,11 @@ export function GamePicker({ initial, onPick, onCancel }: { initial: string; onP
 				<div style={{ flex: 1, minWidth: 0 }}>
 					<TextField value={term} bShowClearAction onChange={(e) => setTerm(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && search()} />
 				</div>
-				<DialogButton style={{ width: 'auto', minWidth: 120 }} disabled={busy || !term.trim()} onClick={() => search()}>
+				<DialogButton style={{ width: 'auto', minWidth: 120, margin: 0 }} disabled={busy || !term.trim()} onClick={() => search()}>
 					{t('window.search')}
 				</DialogButton>
 				{onCancel && (
-					<DialogButton style={{ width: 'auto', minWidth: 120 }} onClick={onCancel}>
+					<DialogButton style={{ width: 'auto', minWidth: 120, margin: 0 }} onClick={onCancel}>
 						{t('window.cancel')}
 					</DialogButton>
 				)}
@@ -47,16 +47,16 @@ export function GamePicker({ initial, onPick, onCancel }: { initial: string; onP
 			{busy && !games && <SteamSpinner style={{ height: 32 }} />}
 			{games && games.length === 0 && <Message>{t('window.noGames')}</Message>}
 			{games && games.length > 0 && (
-				<Focusable flow-children="column" style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0, overflowY: 'auto', padding: 2 }}>
+				<Focusable flow-children="column" style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: 2 }}>
 					{games.map((g) => (
 						<DialogButton
 							key={g.id}
 							onClick={() => onPick(g)}
-							style={{ display: 'flex', alignItems: 'baseline', gap: 10, textAlign: 'left', padding: '8px 14px', minHeight: 0, fontSize: 14 }}
+							style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', boxSizing: 'border-box', margin: 0, textAlign: 'left', padding: '8px 14px', minHeight: 0, fontSize: 14, flex: 'none' }}
 						>
 							<span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</span>
-							{g.verified && <span style={{ color: '#8fd18f', fontSize: 12 }}>{t('window.verified')}</span>}
-							{g.year && <span style={{ color: MUTED, fontSize: 12, minWidth: 36, textAlign: 'right' }}>{g.year}</span>}
+							{g.verified && <span style={{ color: '#8fd18f', fontSize: 12, flex: 'none' }}>{t('window.verified')}</span>}
+							{g.year && <span style={{ color: MUTED, fontSize: 12, minWidth: 36, textAlign: 'right', flex: 'none' }}>{g.year}</span>}
 						</DialogButton>
 					))}
 				</Focusable>
