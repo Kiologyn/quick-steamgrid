@@ -42,7 +42,7 @@ export const en = {
 	'grid.default': 'Steam default',
 	'grid.count': '{shown} of {total}',
 	'grid.none': 'No image',
-	'grid.removed': '({n} more removed after DMCA notices)',
+	'grid.removed': '(+{n} removed by DMCA)',
 	'grid.more': 'Load more',
 	'grid.loading': 'Loading…',
 	'grid.empty': 'No images match the filters.',

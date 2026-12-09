@@ -42,7 +42,7 @@ export const ru: Record<Key, string> = {
 	'grid.default': 'Стандартная Steam',
 	'grid.count': '{shown} из {total}',
 	'grid.none': 'Нет картинки',
-	'grid.removed': '(ещё {n} удалены по жалобам DMCA)',
+	'grid.removed': '(+{n} удалены по DMCA)',
 	'grid.more': 'Показать ещё',
 	'grid.loading': 'Загрузка…',
 	'grid.empty': 'Под эти фильтры картинок нет.',
