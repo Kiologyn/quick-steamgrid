@@ -230,12 +230,28 @@ export function accountId(): string {
 export function setShortcutIcon(appid: number, path: string) {
 	SteamClient.Apps.SetShortcutIcon(appid, path);
 	const ov = overview(appid);
-	try {
-		if (ov) ov.icon_data = undefined;
-		SteamClient.Apps.RequestIconDataForApp?.(appid);
-	} catch (e) {
-		console.warn('[Quick SteamGrid] shortcut icon refresh failed', e);
-	}
+	const before = ov?.icon_data;
+	const request = () => {
+		try {
+			if (ov) ov.icon_data = undefined;
+			SteamClient.Apps.RequestIconDataForApp?.(appid);
+		} catch (e) {
+			console.warn('[Quick SteamGrid] shortcut icon refresh failed', e);
+		}
+	};
+	request();
+	// Steam sometimes drops the request (e.g. one for the previous icon is still
+	// pending, or the file is read before the path is saved): ask again until the
+	// icon data changes.
+	let tries = 0;
+	const check = () => {
+		const now = overview(appid)?.icon_data;
+		if (now && now !== before) return;
+		if (++tries > 4) return;
+		request();
+		setTimeout(check, 1000 * tries);
+	};
+	setTimeout(check, 800);
 }
 
 /** The shortcut's exe from Steam's app details, the fallback for "back to the exe icon". */
