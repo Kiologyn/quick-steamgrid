@@ -41,6 +41,7 @@ export const en = {
 	'grid.current': 'Current',
 	'grid.default': 'Steam default',
 	'grid.count': '{shown} of {total}',
+	'grid.countAll': '({all} on SteamGridDB)',
 	'grid.more': 'Load more',
 	'grid.loading': 'Loading…',
 	'grid.empty': 'No images match the filters.',

@@ -88,6 +88,13 @@ function sgdb_steam_meta(appid)
     return sgdb.result({ ok = true, clienticon = m.clienticon, icon = m.icon, logo_position = m.logo_position })
 end
 
+local function images_page(kind, game_id, params, page)
+    local ok, p = pcall(json.decode, params or "{}")
+    if not ok or type(p) ~= "table" then p = {} end
+    p.page = math.floor(page or 0)
+    return sgdb.get("/" .. kind .. "/game/" .. math.floor(game_id) .. "?" .. sgdb.query_string(p))
+end
+
 ---@ffi
 ---@param kind string grids, heroes, logos or icons
 ---@param game_id number SteamGridDB game id
@@ -96,10 +103,7 @@ end
 ---@return string
 function sgdb_images(kind, game_id, params, page)
     if not KINDS[kind] then return sgdb.result({ ok = false, error = "bad_kind" }) end
-    local ok, p = pcall(json.decode, params or "{}")
-    if not ok or type(p) ~= "table" then p = {} end
-    p.page = math.floor(page or 0)
-    local r = sgdb.get("/" .. kind .. "/game/" .. math.floor(game_id) .. "?" .. sgdb.query_string(p))
+    local r = images_page(kind, game_id, params, page)
     if not r.ok then return sgdb.result(r) end
     local list = {}
     local raw = r.body.data or {}
@@ -108,6 +112,30 @@ function sgdb_images(kind, game_id, params, page)
     end
     -- `count`: images on the page before removed ones were left out (0: past the end).
     return sgdb.result({ ok = true, images = list, count = #raw, page = r.body.page, total = r.body.total, limit = r.body.limit })
+end
+
+---@ffi
+---@param kind string grids | heroes | logos | icons
+---@param game_id number SteamGridDB game id
+---@param params string JSON object of filters
+---@return string
+function sgdb_count(kind, game_id, params)
+    if not KINDS[kind] then return sgdb.result({ ok = false, error = "bad_kind" }) end
+    -- SteamGridDB's total includes removed images: go through the pages (they are
+    -- cached, so the grid's own page loads cost nothing after this).
+    local available, total = 0, 0
+    for page = 0, 39 do
+        local r = images_page(kind, game_id, params, page)
+        if not r.ok then return sgdb.result(r) end
+        local data = r.body.data or {}
+        total = tonumber(r.body.total) or total
+        for _, i in ipairs(data) do
+            if not removed(i) then available = available + 1 end
+        end
+        local limit = tonumber(r.body.limit) or 50
+        if #data == 0 or (page + 1) * limit >= total then break end
+    end
+    return sgdb.result({ ok = true, available = available, total = total })
 end
 
 ---@ffi

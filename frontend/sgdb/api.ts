@@ -91,6 +91,10 @@ export const api = {
 		return { ...r, images, total: Number(r.total) || 0, count: r.count === undefined ? images.length : Number(r.count) || 0 };
 	},
 
+	/** How many images SteamGridDB really serves (`total` also counts removed ones). */
+	countImages: (endpoint: string, gameId: number, params: Record<string, string>) =>
+		call<Result<{ available: number; total: number }>>(backend.sgdb_count(endpoint, gameId, JSON.stringify(params))),
+
 	async settings(): Promise<Settings> {
 		const s = await call<Settings & { ok?: false }>(backend.settings_get());
 		const obj = <T>(v: unknown): Record<string, T> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, T>) : {});
