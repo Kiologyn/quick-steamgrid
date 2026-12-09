@@ -33,10 +33,12 @@ const HEADER_SHARE = 0.62;
 const GAP = 12;
 /** Room for the outline of the active image, which sits outside its box. */
 const RING = 4;
+const ACTIVE: React.CSSProperties = { outline: '2px solid #1a9fff', outlineOffset: 2 };
+const HOVER: React.CSSProperties = { outline: '2px solid rgba(26,159,255,0.45)', outlineOffset: 2 };
 
-function Frame({ src, width, height, label, ring }: { src?: string | null; width: number; height: number; label: string; ring: React.CSSProperties }) {
+function Frame({ src, width, height, ring, pick }: { src?: string | null; width: number; height: number; ring: React.CSSProperties; pick: React.HTMLAttributes<HTMLDivElement> }) {
 	return (
-		<div title={label} style={{ width, height, borderRadius: 3, overflow: 'hidden', background: EMPTY, flex: 'none', ...ring }}>
+		<div {...pick} style={{ width, height, borderRadius: 3, overflow: 'hidden', background: EMPTY, flex: 'none', ...ring, ...pick.style }}>
 			{src && <RemoteImage src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
 		</div>
 	);
@@ -60,11 +62,29 @@ function useWidth() {
 
 /**
  * Background, cover and wide cover side by side, each in its own proportions,
- * sized together to fill the width (up to `maxHeight`).
+ * sized together to fill the width (up to `maxHeight`). With `onPick`, a click
+ * on a part opens its tab.
  */
-export function Preview({ images, logoPosition, name, active, maxHeight = 190 }: { images: PreviewImages; logoPosition: LogoPosition; name: string; active: AssetKind; maxHeight?: number }) {
+export function Preview({ images, logoPosition, name, active, onPick, maxHeight = 190 }: { images: PreviewImages; logoPosition: LogoPosition; name: string; active: AssetKind; onPick?: (kind: AssetKind) => void; maxHeight?: number }) {
 	const [ref, width] = useWidth();
-	const ring = (kind: AssetKind): React.CSSProperties => (kind === active ? { outline: '2px solid #1a9fff', outlineOffset: 2 } : {});
+	const [hover, setHover] = useState<AssetKind | null>(null);
+	const ring = (kind: AssetKind): React.CSSProperties => (kind === active ? ACTIVE : kind === hover ? HOVER : {});
+	/** Click and hover handlers of a part; the logo sits inside the background, so its events stop there. */
+	const pick = (kind: AssetKind): React.HTMLAttributes<HTMLDivElement> =>
+		onPick
+			? {
+					style: { cursor: 'pointer' },
+					onClick: (e) => {
+						e.stopPropagation();
+						onPick(kind);
+					},
+					onMouseOver: (e) => {
+						e.stopPropagation();
+						setHover(kind);
+					},
+					onMouseLeave: () => setHover(null),
+				}
+			: {};
 	const room = Math.max(0, width - 2 * RING - 2 * GAP);
 	const height = Math.max(60, Math.min(maxHeight, Math.floor(room / (HERO + CAPSULE + HEADER_SHARE * HEADER))));
 	const heroW = Math.floor(height * HERO);
@@ -75,18 +95,25 @@ export function Preview({ images, logoPosition, name, active, maxHeight = 190 }:
 		<div ref={ref} style={{ padding: RING, minWidth: 0 }}>
 			{width > 0 && (
 				<div style={{ display: 'flex', gap: GAP, alignItems: 'flex-start' }}>
-					<div style={{ position: 'relative', width: heroW, height, flex: 'none', borderRadius: 3, overflow: 'hidden', background: EMPTY, ...ring('hero') }}>
+					<div {...pick('hero')} style={{ position: 'relative', width: heroW, height, flex: 'none', borderRadius: 3, overflow: 'hidden', background: EMPTY, ...ring('hero'), ...pick('hero').style }}>
 						{images.hero && <RemoteImage src={images.hero} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
 						{images.logo && (
-							<div style={{ ...logoBox(logoPosition), ...(active === 'logo' ? { outline: '1px dashed rgba(26,159,255,0.9)' } : {}) }}>
+							<div
+									{...pick('logo')}
+									style={{
+										...logoBox(logoPosition),
+										...(active === 'logo' ? { outline: '1px dashed rgba(26,159,255,0.9)' } : hover === 'logo' ? { outline: '1px dashed rgba(26,159,255,0.5)' } : {}),
+										...pick('logo').style,
+									}}
+								>
 								<RemoteImage src={images.logo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
 							</div>
 						)}
 					</div>
-					<Frame src={images.capsule} width={capsuleW} height={height} label="capsule" ring={ring('capsule')} />
+					<Frame src={images.capsule} width={capsuleW} height={height} ring={ring('capsule')} pick={pick('capsule')} />
 					<div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 'none', width: headerW }}>
-						<Frame src={images.header} width={headerW} height={headerH} label="header" ring={ring('header')} />
-						<div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px', background: 'rgba(255,255,255,0.06)', borderRadius: 3, minWidth: 0, ...ring('icon') }}>
+						<Frame src={images.header} width={headerW} height={headerH} ring={ring('header')} pick={pick('header')} />
+						<div {...pick('icon')} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px', background: 'rgba(255,255,255,0.06)', borderRadius: 3, minWidth: 0, ...ring('icon'), ...pick('icon').style }}>
 							<div style={{ width: 24, height: 24, flex: 'none' }}>
 								{images.icon && <RemoteImage src={images.icon} style={{ width: 24, height: 24, objectFit: 'contain', display: 'block' }} />}
 							</div>

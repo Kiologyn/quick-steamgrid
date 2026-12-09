@@ -479,7 +479,22 @@ export function ArtworkManager({ appid }: { appid: number }) {
 					</DialogButton>
 				</Focusable>
 			)}
-			{found && showPreview && <Preview images={previewImages} logoPosition={logoDraft} name={appName(appid)} active={kind} />}
+			{found && showPreview && (
+				<Preview
+					images={previewImages}
+					logoPosition={logoDraft}
+					name={appName(appid)}
+					active={kind}
+					onPick={
+						gamepad
+							? undefined
+							: (k) => {
+									setKind(k);
+									setShowHistory(false);
+								}
+					}
+				/>
+			)}
 			{found && (
 				<Tabs
 					active={kind}
