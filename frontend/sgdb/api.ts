@@ -45,6 +45,8 @@ export interface ImagePage {
 	page: number;
 	total: number;
 	limit: number;
+	/** Images on the page before removed ones were left out; 0 past the end. */
+	count: number;
 }
 
 export interface Settings {
@@ -84,8 +86,14 @@ export const api = {
 
 	async images(endpoint: string, gameId: number, params: Record<string, string>, page: number): Promise<Result<ImagePage>> {
 		const r = await call<Result<ImagePage>>(backend.sgdb_images(endpoint, gameId, JSON.stringify(params), page));
-		return r.ok ? { ...r, images: list<SgdbImage>(r.images), total: Number(r.total) || 0 } : r;
+		if (!r.ok) return r;
+		const images = list<SgdbImage>(r.images);
+		return { ...r, images, total: Number(r.total) || 0, count: r.count === undefined ? images.length : Number(r.count) || 0 };
 	},
+
+	/** How many images SteamGridDB really serves (`total` also counts removed ones). */
+	countImages: (endpoint: string, gameId: number, params: Record<string, string>) =>
+		call<Result<{ available: number; total: number }>>(backend.sgdb_count(endpoint, gameId, JSON.stringify(params))),
 
 	async settings(): Promise<Settings> {
 		const s = await call<Settings & { ok?: false }>(backend.settings_get());
@@ -107,6 +115,12 @@ export const api = {
 	async icons(): Promise<Result<{ icons: Record<string, IconEntry> }>> {
 		const r = await call<Result<{ icons: Record<string, IconEntry> }>>(backend.icons_get());
 		return r.ok ? { ...r, icons: r.icons && typeof r.icons === 'object' && !Array.isArray(r.icons) ? r.icons : {} } : r;
+	},
+
+	/** Shortcuts with a custom icon: appid → its .ico and whether shortcuts.vdf points at it. */
+	async shortcutIcons(account: string): Promise<Record<string, { path: string; pointed: boolean }>> {
+		const r = await call<Result<{ shortcuts: Record<string, { path: string; pointed: boolean }> }>>(backend.icons_shortcuts(account));
+		return r.ok && r.shortcuts && !Array.isArray(r.shortcuts) ? r.shortcuts : {};
 	},
 
 	setGameIcon: (account: string, appid: number, pngB64: string) => call<Result<{ v: number }>>(backend.icon_set_game(account, appid, pngB64)),

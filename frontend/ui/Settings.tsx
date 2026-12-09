@@ -13,7 +13,7 @@ export function SettingsPage() {
 	if (!s) return null;
 	return (
 		<>
-			<Field description={t('settings.about', { item: `Quick SteamGrid: ${t('menu.artwork')}` })} />
+			<Field description={t('settings.about', { item: `Quick SteamGrid → ${t('menu.artwork')}` })} />
 			<KeyField />
 			<Field label={t('settings.language')}>
 				<Dropdown

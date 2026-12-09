@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { AssetKind } from '../core/assets';
 import type { LogoPin, LogoPosition } from '../steam/logo';
 import { RemoteImage } from './common';
@@ -24,40 +25,76 @@ function logoBox(pos: LogoPosition): React.CSSProperties {
 	return { ...box, ...place[pos.pinnedPosition] };
 }
 
-function Frame({ src, aspect, height, label, contain }: { src?: string | null; aspect: number; height: number; label: string; contain?: boolean }) {
+const HERO = 1920 / 620;
+const CAPSULE = 2 / 3;
+const HEADER = 460 / 215;
+/** The wide cover is this part of the preview's height. */
+const HEADER_SHARE = 0.62;
+const GAP = 12;
+/** Room for the outline of the active image, which sits outside its box. */
+const RING = 4;
+
+function Frame({ src, width, height, label, ring }: { src?: string | null; width: number; height: number; label: string; ring: React.CSSProperties }) {
 	return (
-		<div title={label} style={{ height, aspectRatio: String(aspect), borderRadius: 3, overflow: 'hidden', background: EMPTY, flex: 'none' }}>
-			{src && <RemoteImage src={src} style={{ width: '100%', height: '100%', objectFit: contain ? 'contain' : 'cover', display: 'block' }} />}
+		<div title={label} style={{ width, height, borderRadius: 3, overflow: 'hidden', background: EMPTY, flex: 'none', ...ring }}>
+			{src && <RemoteImage src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
 		</div>
 	);
 }
 
-export function Preview({ images, logoPosition, name, active, height = 150 }: { images: PreviewImages; logoPosition: LogoPosition; name: string; active: AssetKind; height?: number }) {
-	const ring = (kind: AssetKind): React.CSSProperties => (kind === active ? { outline: '2px solid #1a9fff', outlineOffset: 2, borderRadius: 3 } : {});
+/** Width of the preview's box, followed as the window is resized. */
+function useWidth() {
+	const ref = useRef<HTMLDivElement>(null);
+	const [width, setWidth] = useState(0);
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) return undefined;
+		const View = (el.ownerDocument.defaultView as any)?.ResizeObserver ?? ResizeObserver;
+		const ro = new View(() => setWidth(el.clientWidth));
+		ro.observe(el);
+		setWidth(el.clientWidth);
+		return () => ro.disconnect();
+	}, []);
+	return [ref, width] as const;
+}
+
+/**
+ * Background, cover and wide cover side by side, each in its own proportions,
+ * sized together to fill the width (up to `maxHeight`).
+ */
+export function Preview({ images, logoPosition, name, active, maxHeight = 190 }: { images: PreviewImages; logoPosition: LogoPosition; name: string; active: AssetKind; maxHeight?: number }) {
+	const [ref, width] = useWidth();
+	const ring = (kind: AssetKind): React.CSSProperties => (kind === active ? { outline: '2px solid #1a9fff', outlineOffset: 2 } : {});
+	const room = Math.max(0, width - 2 * RING - 2 * GAP);
+	const height = Math.max(60, Math.min(maxHeight, Math.floor(room / (HERO + CAPSULE + HEADER_SHARE * HEADER))));
+	const heroW = Math.floor(height * HERO);
+	const capsuleW = Math.floor(height * CAPSULE);
+	const headerH = Math.floor(height * HEADER_SHARE);
+	const headerW = Math.floor(headerH * HEADER);
 	return (
-		<div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', minWidth: 0 }}>
-			<div style={{ position: 'relative', height, flex: 1, minWidth: 0, maxWidth: height * (1920 / 620), borderRadius: 3, overflow: 'hidden', background: EMPTY, ...ring('hero') }}>
-				{images.hero && <RemoteImage src={images.hero} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
-				{images.logo && (
-					<div style={{ ...logoBox(logoPosition), ...(active === 'logo' ? { outline: '1px dashed rgba(26,159,255,0.9)' } : {}) }}>
-						<RemoteImage src={images.logo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+		<div ref={ref} style={{ padding: RING, minWidth: 0 }}>
+			{width > 0 && (
+				<div style={{ display: 'flex', gap: GAP, alignItems: 'flex-start' }}>
+					<div style={{ position: 'relative', width: heroW, height, flex: 'none', borderRadius: 3, overflow: 'hidden', background: EMPTY, ...ring('hero') }}>
+						{images.hero && <RemoteImage src={images.hero} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+						{images.logo && (
+							<div style={{ ...logoBox(logoPosition), ...(active === 'logo' ? { outline: '1px dashed rgba(26,159,255,0.9)' } : {}) }}>
+								<RemoteImage src={images.logo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+							</div>
+						)}
 					</div>
-				)}
-			</div>
-			<div style={ring('capsule')}>
-				<Frame src={images.capsule} aspect={2 / 3} height={height} label="capsule" />
-			</div>
-			<div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 'none' }}>
-				<div style={ring('header')}>
-					<Frame src={images.header} aspect={460 / 215} height={Math.round(height * 0.55)} label="header" />
-				</div>
-				<div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px', background: 'rgba(255,255,255,0.06)', borderRadius: 3, maxWidth: Math.round(height * 0.55 * (460 / 215)), ...ring('icon') }}>
-					<div style={{ width: 24, height: 24, flex: 'none' }}>
-						{images.icon && <RemoteImage src={images.icon} style={{ width: 24, height: 24, objectFit: 'contain', display: 'block' }} />}
+					<Frame src={images.capsule} width={capsuleW} height={height} label="capsule" ring={ring('capsule')} />
+					<div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 'none', width: headerW }}>
+						<Frame src={images.header} width={headerW} height={headerH} label="header" ring={ring('header')} />
+						<div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px', background: 'rgba(255,255,255,0.06)', borderRadius: 3, minWidth: 0, ...ring('icon') }}>
+							<div style={{ width: 24, height: 24, flex: 'none' }}>
+								{images.icon && <RemoteImage src={images.icon} style={{ width: 24, height: 24, objectFit: 'contain', display: 'block' }} />}
+							</div>
+							<span style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
+						</div>
 					</div>
-					<span style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
 				</div>
-			</div>
+			)}
 		</div>
 	);
 }

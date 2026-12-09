@@ -124,11 +124,12 @@ local function is_ours(path)
     return type(path) == "string" and path:lower():find("quick-steamgrid", 1, true) ~= nil
 end
 
-local function remove_shortcut_files(appid, keep)
+--- Removes a shortcut's old .ico files except `keep` and `keep2` (file names).
+local function remove_shortcut_files(appid, keep, keep2)
     local dir = M.icons_dir()
     local prefix = key(appid) .. "-"
     for _, e in ipairs(fs.list(dir) or {}) do
-        if e.is_file and e.name:sub(1, #prefix) == prefix and e.name ~= keep then
+        if e.is_file and e.name:sub(1, #prefix) == prefix and e.name ~= keep and e.name ~= keep2 then
             os.remove(fs.join(dir, e.name))
         end
     end
@@ -164,13 +165,16 @@ function M.set_shortcut(account_id, appid, b64)
     local name = key(appid) .. "-" .. v .. ".ico"
     local path = fs.join(M.icons_dir(), name)
     if not write_binary(path, bytes) then return { ok = false, error = "write_failed" } end
-    remove_shortcut_files(appid, name)
+    -- Steam writes shortcuts.vdf when it likes: keep the file it still points to, so
+    -- a restart before it saves the new path does not lose the icon.
+    local sc = valid_account(account_id) and M.shortcut(account_id, appid) or nil
+    local pointed = sc and is_ours(sc.icon) and sc.icon:match("([^/\\]+)$") or nil
+    remove_shortcut_files(appid, name, pointed)
 
     local r = M.registry()
     local entry = r[key(appid)]
     if type(entry) ~= "table" or entry.kind ~= "shortcut" then
         -- First change: remember what to go back to.
-        local sc = valid_account(account_id) and M.shortcut(account_id, appid) or nil
         entry = { kind = "shortcut" }
         if sc then
             entry.orig = not is_ours(sc.icon) and sc.icon or ""
@@ -304,6 +308,31 @@ function M.deep_off(appid)
     deep_undo(appid, entry)
     if entry then r[key(appid)] = entry; save_registry(r) end
     return { ok = true }
+end
+
+--- The .ico a shortcut should show (nil when it has no custom icon or the file is gone).
+function M.shortcut_file(appid)
+    local entry = M.registry()[key(appid)]
+    if type(entry) ~= "table" or entry.kind ~= "shortcut" or not entry.v then return nil end
+    local path = fs.join(M.icons_dir(), key(appid) .. "-" .. string.format("%.0f", entry.v) .. ".ico")
+    return fs.exists(path) and path or nil
+end
+
+--- Shortcuts with a custom icon: appid → { path, pointed } where `pointed` tells
+--- whether shortcuts.vdf already points at that file.
+function M.shortcut_icons(account_id)
+    local out = {}
+    for id, entry in pairs(M.registry()) do
+        if type(entry) == "table" and entry.kind == "shortcut" then
+            local path = M.shortcut_file(id)
+            if path then
+                local sc = valid_account(account_id) and M.shortcut(account_id, id) or nil
+                local norm = function(x) return x:gsub("/", "\\"):lower() end
+                out[id] = { path = path, pointed = sc ~= nil and norm(sc.icon) == norm(path) }
+            end
+        end
+    end
+    return out
 end
 
 --- Forgets the custom icon. For a shortcut returns `restore`: the path to set back
