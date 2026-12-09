@@ -2,8 +2,6 @@
 
 A [Millennium](https://steambrew.app) plugin for the Steam client that sets artwork and icons for the games in your library: covers, wide covers, backgrounds, logos and icons, from [SteamGridDB](https://www.steamgriddb.com) or from official sources.
 
-> **Beta.** Things may still break. Every change the plugin makes can be undone from its history.
-
 ## Install
 
 1. Install [Millennium](https://steambrew.app) 3.7 or newer.
