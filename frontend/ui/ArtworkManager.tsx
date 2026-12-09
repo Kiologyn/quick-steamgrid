@@ -27,7 +27,8 @@ const PREVIEW_KEY = 'quick-steamgrid.preview';
 /** Keeps the popup's title-bar drag area from swallowing clicks on controls under it. */
 const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
 
-type Status = { text: string; error?: boolean; undo?: boolean };
+/** `info`: nothing changed (shown neutral, not as a success). */
+type Status = { text: string; error?: boolean; info?: boolean; undo?: boolean };
 
 /** A short message in the footer instead of a Steam notification; clears itself. */
 function useStatus() {
@@ -267,7 +268,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const undo = () =>
 		run(async () => {
 			const k = await undoLast(appid);
-			return { text: k ? t('status.undone', { asset: assetName(k) }) : t('status.nothingToUndo') };
+			return k ? { text: t('status.undone', { asset: assetName(k) }) } : { text: t('status.nothingToUndo'), info: true };
 		});
 
 	const undoOne = (e: HistoryEntry) =>
@@ -281,13 +282,13 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			const done = await applyOriginals(appid, gameId || undefined);
 			const pos = officialLogoPosition(appid) ?? originals.logo?.logoPosition;
 			if (pos) setSavedLogo(pos);
-			return { text: done.length ? t('status.originals', { list: done.map(assetName).join(', ') }) : t('status.noOriginals') };
+			return done.length ? { text: t('status.originals', { list: done.map(assetName).join(', ') }) } : { text: t('status.noOriginals'), info: true };
 		});
 
 	const resetEverything = () =>
 		run(async () => {
 			const done = await resetAll(appid);
-			return { text: done.length ? t('status.resetAll', { list: done.map(assetName).join(', ') }) : t('status.nothingCustom') };
+			return done.length ? { text: t('status.resetAll', { list: done.map(assetName).join(', ') }) } : { text: t('status.nothingCustom'), info: true };
 		});
 
 	const saveLogo = () =>
@@ -499,7 +500,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			{body}
 			{found && (
 				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-					<div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: status ? (status.error ? '#ff7b7b' : '#8fd18f') : '#8b929a' }}>
+					<div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: !status ? '#8b929a' : status.error ? '#ff7b7b' : status.info ? '#dfe3e6' : '#8fd18f' }}>
 						<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status ? status.text : busy ? t('footer.applying') : details}</span>
 						{status?.undo && (
 							<DialogButton style={{ width: 'auto', minWidth: 0, padding: '2px 12px' }} disabled={busy} onClick={undo}>
