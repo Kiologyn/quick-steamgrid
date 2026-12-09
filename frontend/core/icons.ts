@@ -200,7 +200,8 @@ export async function resetIcon(appid: number) {
 	if (isShortcut(appid)) {
 		const target = r.restore || shortcutExe(appid);
 		if (!target) throw new Error('no_original_icon');
-		setShortcutIcon(appid, target);
+		// The backend reads the old icon or the exe's own one; Steam may not send it.
+		setShortcutIcon(appid, target, r.restore ? r.ico : undefined);
 	} else {
 		setIconOverride(appid, null);
 	}
