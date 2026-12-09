@@ -45,6 +45,8 @@ export interface ImagePage {
 	page: number;
 	total: number;
 	limit: number;
+	/** Images on the page before removed ones were left out; 0 past the end. */
+	count: number;
 }
 
 export interface Settings {
@@ -84,7 +86,9 @@ export const api = {
 
 	async images(endpoint: string, gameId: number, params: Record<string, string>, page: number): Promise<Result<ImagePage>> {
 		const r = await call<Result<ImagePage>>(backend.sgdb_images(endpoint, gameId, JSON.stringify(params), page));
-		return r.ok ? { ...r, images: list<SgdbImage>(r.images), total: Number(r.total) || 0 } : r;
+		if (!r.ok) return r;
+		const images = list<SgdbImage>(r.images);
+		return { ...r, images, total: Number(r.total) || 0, count: r.count === undefined ? images.length : Number(r.count) || 0 };
 	},
 
 	async settings(): Promise<Settings> {

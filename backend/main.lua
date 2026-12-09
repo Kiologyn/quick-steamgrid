@@ -19,6 +19,13 @@ local function game_view(g)
     return { id = g.id, name = g.name, year = g.release_date and os.date("!%Y", g.release_date) or nil, verified = g.verified }
 end
 
+--- SteamGridDB serves a placeholder ("removed in response to a DMCA takedown
+--- notice") for removed images; the API marks them locked, with a "?" at the end
+--- of the URL.
+local function removed(i)
+    return i.lock == true and type(i.url) == "string" and i.url:sub(-1) == "?"
+end
+
 local function image_view(i)
     return {
         id = i.id,
@@ -95,8 +102,12 @@ function sgdb_images(kind, game_id, params, page)
     local r = sgdb.get("/" .. kind .. "/game/" .. math.floor(game_id) .. "?" .. sgdb.query_string(p))
     if not r.ok then return sgdb.result(r) end
     local list = {}
-    for _, i in ipairs(r.body.data or {}) do table.insert(list, image_view(i)) end
-    return sgdb.result({ ok = true, images = list, page = r.body.page, total = r.body.total, limit = r.body.limit })
+    local raw = r.body.data or {}
+    for _, i in ipairs(raw) do
+        if not removed(i) then table.insert(list, image_view(i)) end
+    end
+    -- `count`: images on the page before removed ones were left out (0: past the end).
+    return sgdb.result({ ok = true, images = list, count = #raw, page = r.body.page, total = r.body.total, limit = r.body.limit })
 end
 
 ---@ffi
@@ -250,7 +261,11 @@ function sgdb_best_steam(kind, appids, params)
     if #ids == 1 then list = { { success = true, data = list } } end
     for i, item in ipairs(list) do
         local images_ = type(item) == "table" and item.success and item.data
-        if type(images_) == "table" and images_[1] then best[ids[i]] = image_view(images_[1]) end
+        if type(images_) == "table" then
+            for _, img in ipairs(images_) do
+                if not removed(img) then best[ids[i]] = image_view(img); break end
+            end
+        end
     end
     return sgdb.result({ ok = true, best = best })
 end
