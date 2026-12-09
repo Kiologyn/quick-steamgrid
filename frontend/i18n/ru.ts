@@ -46,6 +46,8 @@ export const ru: Record<Key, string> = {
 	'grid.more': 'Показать ещё',
 	'grid.loading': 'Загрузка…',
 	'grid.empty': 'Под эти фильтры картинок нет.',
+	'grid.allRemoved': 'Все картинки этого типа для игры удалены с SteamGridDB.',
+	'grid.none.sgdb': 'У SteamGridDB нет картинок этого типа для игры.',
 	'grid.resetFilters': 'Сбросить фильтры',
 
 	'footer.nothing': 'Нажмите на картинку, чтобы поставить её',

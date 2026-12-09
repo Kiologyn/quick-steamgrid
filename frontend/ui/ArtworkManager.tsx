@@ -427,7 +427,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						onSelect={choose}
 						onHover={setHovered}
 						focusRequest={focusRequest}
-						onResetFilters={() => setFilters((all) => ({ ...all, [kind]: defaults }))}
+						onResetFilters={JSON.stringify(f) === JSON.stringify(defaults) ? undefined : () => setFilters((all) => ({ ...all, [kind]: defaults }))}
 					/>
 				</div>
 			</>

@@ -46,6 +46,8 @@ export const en = {
 	'grid.more': 'Load more',
 	'grid.loading': 'Loading…',
 	'grid.empty': 'No images match the filters.',
+	'grid.allRemoved': 'SteamGridDB removed all images of this type for this game.',
+	'grid.none.sgdb': 'SteamGridDB has no images of this type for this game.',
 	'grid.resetFilters': 'Reset filters',
 
 	'footer.nothing': 'Click an image to apply it',

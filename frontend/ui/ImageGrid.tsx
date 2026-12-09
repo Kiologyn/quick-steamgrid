@@ -98,7 +98,8 @@ export function ImageGrid({
 	current: { url: string | null; custom: boolean };
 	selected: SgdbImage | null;
 	onSelect: (img: SgdbImage | null) => void;
-	onResetFilters: () => void;
+	/** Given only when filters other than the defaults are set. */
+	onResetFilters?: () => void;
 	/** Changes when the focus should move onto the selected card (after LB/RB). */
 	focusRequest: number;
 	/** Cards shown right after "Current" (e.g. Steam's own icon), with their label. */
@@ -234,10 +235,18 @@ export function ImageGrid({
 				)}
 				{!loading && !error && images.length === 0 && (
 					<Message>
-						{t('grid.empty')}{' '}
-						<DialogButton style={{ width: 'auto', display: 'inline-block', marginLeft: 8 }} onClick={onResetFilters}>
-							{t('grid.resetFilters')}
-						</DialogButton>
+						{onResetFilters ? (
+							<>
+								{t('grid.empty')}{' '}
+								<DialogButton style={{ width: 'auto', display: 'inline-block', marginLeft: 8 }} onClick={onResetFilters}>
+									{t('grid.resetFilters')}
+								</DialogButton>
+							</>
+						) : more ? null : total > 0 ? (
+							t('grid.allRemoved')
+						) : (
+							t('grid.none.sgdb')
+						)}
 					</Message>
 				)}
 				{!loading && !error && images.length > 0 && (
