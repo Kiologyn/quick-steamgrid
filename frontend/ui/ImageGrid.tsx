@@ -1,9 +1,22 @@
-import { DialogButton, Focusable, SteamSpinner } from 'millennium';
+import { DialogButton, Focusable } from 'millennium';
 import { useEffect, useRef, useState } from 'react';
 import { searchParams, type AssetDef, type Filters } from '../core/assets';
 import { t } from '../i18n';
 import { api, type SgdbImage } from '../sgdb/api';
 import { ACCENT, Message, RemoteImage, errorText } from './common';
+
+// A soft moving sheen for cards whose image is still on its way.
+const SHIMMER_CSS = `@keyframes qsg-shimmer { from { background-position: 100% 0 } to { background-position: 0 0 } }`;
+const SHIMMER: React.CSSProperties = {
+	background: 'linear-gradient(90deg, rgba(255,255,255,0.04) 30%, rgba(255,255,255,0.10) 50%, rgba(255,255,255,0.04) 70%)',
+	backgroundSize: '300% 100%',
+	animation: 'qsg-shimmer 1.4s ease-in-out infinite',
+};
+
+/** Placeholder card while a page of images loads. */
+function Skeleton({ aspect }: { aspect: number }) {
+	return <div style={{ aspectRatio: String(aspect), borderRadius: 4, ...SHIMMER }} />;
+}
 
 const MIN_CARD: Record<string, number> = { capsule: 150, header: 260, hero: 340, logo: 220, icon: 110 };
 
@@ -37,7 +50,7 @@ function Card({
 				borderRadius: 4,
 				overflow: 'hidden',
 				cursor: 'pointer',
-				background: 'rgba(255,255,255,0.04)',
+				...SHIMMER,
 				outline: selected ? `3px solid ${ACCENT}` : 'none',
 				outlineOffset: 2,
 			}}
@@ -116,10 +129,11 @@ export function ImageGrid({
 		if (!r.ok) return setError(errorText(r.error));
 		setImages((prev) => {
 			const fresh = reset ? r.images : r.images.filter((i) => !prev.some((x) => x.id === i.id));
-			if (!fresh.length && !reset) setEnd(true);
+			// Past the end, or a page of nothing new: stop (a page of only removed images goes on).
+			if (!reset && (!r.count || (!fresh.length && r.count === r.images.length))) setEnd(true);
 			return reset ? fresh : [...prev, ...fresh];
 		});
-		if (reset) setEnd(!r.images.length);
+		if (reset) setEnd(!r.count);
 		setTotal(r.total);
 		setPage(p);
 	};
@@ -164,6 +178,7 @@ export function ImageGrid({
 	);
 	return (
 		<div ref={root} onMouseLeave={() => onHover?.(null)}>
+			<style>{SHIMMER_CSS}</style>
 			<Focusable
 				flow-children="grid"
 				style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD[def.kind]}px, 1fr))`, gap: 12, padding: 8 }}
@@ -189,10 +204,10 @@ export function ImageGrid({
 						{picture(image.thumb || image.url)}
 					</Card>
 				))}
+				{loading && Array.from({ length: images.length ? 6 : 12 }, (_, i) => <Skeleton key={`s${i}`} aspect={def.aspect} />)}
 			</Focusable>
 			<div ref={sentinel} />
 			<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 12, color: '#8b929a' }}>
-				{loading && <SteamSpinner style={{ height: 32, width: 32 }} />}
 				{!loading && error && (
 					<>
 						<span style={{ color: '#ff7b7b' }}>{error}</span>

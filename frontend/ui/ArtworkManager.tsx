@@ -27,7 +27,7 @@ const PREVIEW_KEY = 'quick-steamgrid.preview';
 /** Keeps the popup's title-bar drag area from swallowing clicks on controls under it. */
 const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
 
-/** `info`: nothing changed (shown neutral, not as a success). */
+/** `info`: nothing changed (red like an error, but not kept as long). */
 type Status = { text: string; error?: boolean; info?: boolean; undo?: boolean };
 
 /** A short message in the footer instead of a Steam notification; clears itself. */
@@ -500,7 +500,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			{body}
 			{found && (
 				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-					<div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: !status ? '#8b929a' : status.error ? '#ff7b7b' : status.info ? '#dfe3e6' : '#8fd18f' }}>
+					<div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: !status ? '#8b929a' : status.error ? '#ff7b7b' : status.info ? '#ff7b7b' : '#8fd18f' }}>
 						<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status ? status.text : busy ? t('footer.applying') : details}</span>
 						{status?.undo && (
 							<DialogButton style={{ width: 'auto', minWidth: 0, padding: '2px 12px' }} disabled={busy} onClick={undo}>
