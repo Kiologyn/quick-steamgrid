@@ -19,13 +19,13 @@ Without a key the plugin still sets official artwork and your own files.
 Right-click a game in the library (or press the menu button on it in Big Picture) and open **Quick SteamGrid**:
 
 - **Artwork…** opens the artwork window.
-- **Set official artwork**, **Fill in what is missing** and **Remove my artwork** work right away, without a window.
-- **Skip in bulk operations** leaves the game out of bulk artwork.
-- **Bulk artwork…** opens the bulk wizard.
+- **Official**, **Add missing** and **Reset** work right away, without a window: set the official artwork, add only what the game lacks, or remove your own artwork.
+- **Bulk…** opens the bulk wizard.
+- **Skip in bulk** leaves the game out of bulk artwork.
 
 ## Features
 
-- **Artwork window** — tabs for the cover, wide cover, background, logo and icon. Browse SteamGridDB with filters for style, size, adult and humor images, and apply with one click. The window can be resized.
+- **Artwork window** — tabs for the cover, wide cover, background, logo and icon. Browse SteamGridDB with filters for style, size, adult and humor images; a click applies an image. The window can be resized.
 - **Live preview** — see how the cover, background and logo look together on the game page before you apply them.
 - **Logo position** — move and resize the logo over the background, or go back to the official position.
 - **Official artwork** — take the images from Steam, and for non-Steam games find them in Steam or GOG by the game's launch command or its SteamGridDB entry.
