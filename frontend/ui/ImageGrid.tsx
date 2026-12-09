@@ -95,6 +95,8 @@ export function ImageGrid({
 	const [page, setPage] = useState(0);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
+	/** SteamGridDB's total may count images it does not return: stop at an empty page. */
+	const [end, setEnd] = useState(false);
 	const request = useRef(0);
 	const sentinel = useRef<HTMLDivElement>(null);
 	const params = JSON.stringify(searchParams(def, filters));
@@ -112,7 +114,12 @@ export function ImageGrid({
 		setLoading(false);
 		setLoadedFor(key);
 		if (!r.ok) return setError(errorText(r.error));
-		setImages((prev) => (reset ? r.images : [...prev, ...r.images.filter((i) => !prev.some((x) => x.id === i.id))]));
+		setImages((prev) => {
+			const fresh = reset ? r.images : r.images.filter((i) => !prev.some((x) => x.id === i.id));
+			if (!fresh.length && !reset) setEnd(true);
+			return reset ? fresh : [...prev, ...fresh];
+		});
+		if (reset) setEnd(!r.images.length);
 		setTotal(r.total);
 		setPage(p);
 	};
@@ -120,6 +127,7 @@ export function ImageGrid({
 	useEffect(() => {
 		setImages([]);
 		setTotal(0);
+		setEnd(false);
 		load(0, true);
 	}, [gameId, def.kind, params]);
 
@@ -137,7 +145,7 @@ export function ImageGrid({
 		(target ?? el.querySelector<HTMLElement>('[data-qsg-card]'))?.focus();
 	});
 
-	const more = images.length < total;
+	const more = images.length < total && !end;
 	// Load the next page when the end of the grid scrolls into view.
 	useEffect(() => {
 		const el = sentinel.current;
@@ -203,7 +211,7 @@ export function ImageGrid({
 				)}
 				{!loading && !error && images.length > 0 && (
 					<>
-						<span>{t('grid.count', { shown: images.length, total })}</span>
+						<span>{t('grid.count', { shown: images.length, total: more ? total : images.length })}</span>
 						{more && (
 							<DialogButton style={{ width: 'auto' }} onClick={() => load(page + 1, false)}>
 								{t('grid.more')}
