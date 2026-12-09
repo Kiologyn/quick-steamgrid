@@ -1,11 +1,12 @@
 import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ALL_KINDS, applyImage, applyOriginals, resetAll, resetImage, undoEntry, undoLast } from '../core/actions';
+import { ALL_KINDS, applyImage, resetAll, resetImage, undoEntry, undoLast } from '../core/actions';
 import { currentArtwork } from '../core/artwork';
 import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
 import { resolveGame } from '../core/games';
 import { currentIcon } from '../core/icons';
 import { findOriginals, type Originals } from '../core/originals';
+import { autoArtwork, fillMissing } from '../core/quick';
 import { saveGame, useSettings } from '../core/settings';
 import { blobToDataUrl } from '../core/source';
 import { t, useLanguage, type Key } from '../i18n';
@@ -87,6 +88,19 @@ function useGamepad() {
 }
 
 /** In Big Picture the tabs are left out of the focus path: LB/RB switch them. */
+const TOP_BUTTON: React.CSSProperties = { width: 'auto', minWidth: 0, padding: '4px 14px' };
+
+/** The preview toggle: an eye, struck through while the preview is hidden. */
+function EyeIcon({ off }: { off: boolean }) {
+	return (
+		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+			<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+			<circle cx="12" cy="12" r="3" />
+			{off && <line x1="3" y1="3" x2="21" y2="21" />}
+		</svg>
+	);
+}
+
 function Tabs({ active, onChange, gamepad, children }: { active: AssetKind; onChange: (k: AssetKind) => void; gamepad: boolean; children?: React.ReactNode }) {
 	return (
 		<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.1)', ...NO_DRAG }}>
@@ -277,19 +291,16 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			return { text: t('status.undone', { asset: assetName(k) }) };
 		});
 
-	const setOfficial = () =>
+	/** The same quick actions as in the game's context menu. */
+	const quick = (key: 'toast.auto' | 'toast.filled' | 'toast.removed', work: () => Promise<AssetKind[]>) =>
 		run(async () => {
-			const done = await applyOriginals(appid, gameId || undefined);
-			const pos = officialLogoPosition(appid) ?? originals.logo?.logoPosition;
-			if (pos) setSavedLogo(pos);
-			return done.length ? { text: t('status.originals', { list: done.map(assetName).join(', ') }) } : { text: t('status.noOriginals'), info: true };
+			const done = await work();
+			if (done.includes('logo')) setSavedLogo(logoPosition(appid) ?? officialLogoPosition(appid) ?? DEFAULT_LOGO_POSITION);
+			return done.length ? { text: t(key, { list: done.map(assetName).join(', ') }), undo: true } : { text: t('toast.nothing'), info: true };
 		});
-
-	const resetEverything = () =>
-		run(async () => {
-			const done = await resetAll(appid);
-			return done.length ? { text: t('status.resetAll', { list: done.map(assetName).join(', ') }) } : { text: t('status.nothingCustom'), info: true };
-		});
+	const auto = () => quick('toast.auto', () => autoArtwork(appid, gameId || undefined));
+	const fill = () => quick('toast.filled', () => fillMissing(appid));
+	const resetEverything = () => quick('toast.removed', () => resetAll(appid));
 
 	const saveLogo = () =>
 		run(async () => {
@@ -465,20 +476,29 @@ export function ArtworkManager({ appid }: { appid: number }) {
 					if (file) takeLocal(file);
 				}}
 			/>
-			<div style={{ fontSize: 22, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
-			{found && (
-				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end', ...NO_DRAG }}>
-					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} disabled={busy} onClick={setOfficial}>
-						{t('action.originals')}
-					</DialogButton>
-					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} disabled={busy} onClick={resetEverything}>
-						{t('action.resetAll')}
-					</DialogButton>
-					<DialogButton style={{ width: 'auto', minWidth: 0, padding: '4px 14px' }} onClick={togglePreview}>
-						{showPreview ? t('action.hidePreview') : t('action.showPreview')}
-					</DialogButton>
-				</Focusable>
-			)}
+			<div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+				<div style={{ flex: 1, fontSize: 22, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName(appid)}</div>
+				{found && (
+					<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none', ...NO_DRAG }}>
+						<DialogButton style={TOP_BUTTON} disabled={busy} onClick={auto}>
+							{t('menu.auto')}
+						</DialogButton>
+						<DialogButton style={TOP_BUTTON} disabled={busy} onClick={fill}>
+							{t('menu.fill')}
+						</DialogButton>
+						<DialogButton style={TOP_BUTTON} disabled={busy} onClick={resetEverything}>
+							{t('menu.resetAll')}
+						</DialogButton>
+						<DialogButton
+							style={{ ...TOP_BUTTON, marginLeft: 8, padding: '4px 10px', display: 'flex', alignItems: 'center', opacity: showPreview ? 1 : 0.6 }}
+							title={showPreview ? t('action.hidePreview') : t('action.showPreview')}
+							onClick={togglePreview}
+						>
+							<EyeIcon off={!showPreview} />
+						</DialogButton>
+					</Focusable>
+				)}
+			</div>
 			{found && showPreview && (
 				<Preview
 					images={previewImages}

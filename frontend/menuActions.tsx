@@ -1,9 +1,9 @@
 import { toaster } from 'millennium';
-import { ALL_KINDS, applyOriginals, newRunId, resetAll } from './core/actions';
+import { resetAll } from './core/actions';
 import type { AssetKind } from './core/assets';
-import { applyBulk, planBulk, type BulkMode } from './core/bulk';
 import { resolveGame } from './core/games';
 import { currentIcon } from './core/icons';
+import { autoArtwork, fillMissing } from './core/quick';
 import { currentSettings, isSkipped, loadSettings, saveSkip } from './core/settings';
 import { t, type Key } from './i18n';
 import { appName, isShortcut } from './steam/app';
@@ -39,16 +39,6 @@ function report(appid: number, key: 'toast.auto' | 'toast.filled' | 'toast.remov
 	notify(appid, kinds.length ? t(key, { list: kindList(kinds) }) : t('toast.nothing'));
 }
 
-/** Finds and applies the best image per type: official first, then SteamGridDB. */
-async function fillKinds(appid: number, kinds: AssetKind[], mode: BulkMode, run: string): Promise<AssetKind[]> {
-	if (!kinds.length) return [];
-	const s = currentSettings();
-	const app = { appid, name: appName(appid), shortcut: isShortcut(appid) };
-	const rows = await planBulk([app], { kinds, mode, sources: ['original', 'sgdb'], nsfw: !!s?.nsfw, humor: !!s?.humor, hasKey: !!s?.hasKey }, () => {});
-	await applyBulk(rows, run, { paused: false, stopped: false }, () => {});
-	return Object.keys(rows[0]?.picks ?? {}) as AssetKind[];
-}
-
 async function guarded(appid: number, fn: () => Promise<void>) {
 	try {
 		await loadSettings();
@@ -69,23 +59,8 @@ export const menuActions: MenuActions = {
 	open(appid) {
 		openWindow(`Quick SteamGrid — ${appName(appid)}`, <ArtworkManager key={`a${appid}-${Date.now()}`} appid={appid} />);
 	},
-	/**
-	 * The official artwork, and the best SteamGridDB images for what has none; own
-	 * images are replaced. Steam games: their Steam artwork is the official one, so
-	 * own images go and only what Steam lacks is added.
-	 */
-	auto: (appid) =>
-		guarded(appid, async () => {
-			const run = newRunId();
-			const official = await applyOriginals(appid, await sgdbGameId(appid), run);
-			// Steam reports the removed own images a moment after the calls return.
-			await new Promise((r) => setTimeout(r, 800));
-			const rest = isShortcut(appid)
-				? await fillKinds(appid, ALL_KINDS.filter((k) => !official.includes(k)), 'all', run)
-				: await fillKinds(appid, ALL_KINDS, 'missing', run);
-			report(appid, 'toast.auto', [...new Set([...official, ...rest])]);
-		}),
-	fill: (appid) => guarded(appid, async () => report(appid, 'toast.filled', await fillKinds(appid, ALL_KINDS, 'missing', newRunId()))),
+	auto: (appid) => guarded(appid, async () => report(appid, 'toast.auto', await autoArtwork(appid, await sgdbGameId(appid)))),
+	fill: (appid) => guarded(appid, async () => report(appid, 'toast.filled', await fillMissing(appid))),
 	resetAll: (appid) => guarded(appid, async () => report(appid, 'toast.removed', await resetAll(appid))),
 	toggleSkip: (appid) =>
 		guarded(appid, async () => {
