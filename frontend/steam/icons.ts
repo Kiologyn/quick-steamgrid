@@ -224,18 +224,39 @@ export function accountId(): string {
 }
 
 /**
- * Points a shortcut at an icon file and shows it at once: Steam keeps the old
- * icon_data until restart unless it is cleared and requested again.
+ * Puts icon data into the shortcut's overview, the way Steam would. Steam's own
+ * process sends icon data only when it thinks it changed, so a new file with
+ * the same picture (Reset, then Auto) never arrives. A plain overview is
+ * replaced by a copy in the app map, which makes the library re-render.
  */
+function putIconData(appid: number, b64: string) {
+	const ov = overview(appid);
+	if (!ov) return;
+	ov.icon_data = b64;
+	ov.icon_data_format = 'ico';
+	const desc = Object.getOwnPropertyDescriptor(ov, 'icon_data');
+	if (desc?.get || desc?.set) return; // an observable overview updates the library by itself
+	appStore()?.m_mapApps?.set?.(appid, Object.assign(Object.create(Object.getPrototypeOf(ov)), ov));
+}
+
 const iconRuns = new Map<number, number>();
 let iconRun = 0;
 
-export function setShortcutIcon(appid: number, path: string) {
+/**
+ * Points a shortcut at an icon file and shows it at once. With `ico` (the file's
+ * bytes, base64) the data is put in directly; without it (back to the exe) the
+ * old data is cleared and Steam is asked for the new one.
+ */
+export function setShortcutIcon(appid: number, path: string, ico?: string) {
 	// A newer call (Reset then Auto, say) takes over: the older one stops asking.
 	const run = ++iconRun;
 	iconRuns.set(appid, run);
 	const before = overview(appid)?.icon_data;
 	SteamClient.Apps.SetShortcutIcon(appid, path);
+	if (ico) {
+		putIconData(appid, ico);
+		return;
+	}
 	const request = () => {
 		try {
 			// Steam swaps overview objects on updates: always the current one.

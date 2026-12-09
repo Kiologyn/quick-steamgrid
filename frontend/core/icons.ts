@@ -174,9 +174,10 @@ export async function applyIcon(appid: number, src: ImageSource) {
 	const image = await decode(src);
 	try {
 		if (isShortcut(appid)) {
-			const r = await api.setShortcutIcon(accountId(), appid, bytesToBase64(await icoOf(image)));
+			const ico = bytesToBase64(await icoOf(image));
+			const r = await api.setShortcutIcon(accountId(), appid, ico);
 			if (!r.ok) throw new Error(r.error);
-			setShortcutIcon(appid, r.path);
+			setShortcutIcon(appid, r.path, ico);
 			registry[String(appid)] = { v: r.v, kind: 'shortcut' };
 		} else {
 			const png = await squarePng(image, 256);
