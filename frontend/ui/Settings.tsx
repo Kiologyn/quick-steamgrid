@@ -48,6 +48,16 @@ function Segments<T extends string>({ options, value, onChange }: { options: { d
 
 /** Steam leaves a gap under every switch: this one is taken off where the next row belongs to the same group. */
 const JOINED = 'quick-steamgrid-joined';
+/** Steam squeezes a switch's description next to it: this puts it below, over the full width. */
+const DESCRIBED = 'quick-steamgrid-described';
+
+const SWITCH_CSS = `
+.${JOINED} ._DialogInputContainer { margin-bottom: 0; }
+.${DESCRIBED} ._DialogInputContainer { flex-wrap: wrap; }
+.${DESCRIBED} .displayColumn { display: contents; }
+.${DESCRIBED} .DialogToggle_Label { flex: 1 1 0; min-width: 0; align-self: center; }
+.${DESCRIBED} .DialogToggle_Description { order: 1; flex: 0 0 100%; box-sizing: border-box; padding-right: 6px; }
+`;
 
 /** The plugin's page in Millennium's settings. */
 export function SettingsPage() {
@@ -56,7 +66,7 @@ export function SettingsPage() {
 	if (!s) return null;
 	return (
 		<>
-			<style>{`.${JOINED} ._DialogInputContainer { margin-bottom: 0; }`}</style>
+			<style>{SWITCH_CSS}</style>
 			<Field description={t('settings.about', { item: `Quick SteamGrid → ${t('menu.artwork')}` })} />
 			<KeyField />
 			<Field label={t('settings.language')}>
@@ -79,15 +89,17 @@ export function SettingsPage() {
 				<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
 			</div>
 			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
-			<ToggleField
-				label={t('settings.deepIcons')}
-				description={t('settings.deepIcons.description')}
-				checked={s.deepIcons}
-				onChange={async (v) => {
-					const r = await saveSetting('deepIcons', v);
-					if (r.ok) v ? deepPlaceAll() : deepForgetAll();
-				}}
-			/>
+			<div className={DESCRIBED}>
+				<ToggleField
+					label={t('settings.deepIcons')}
+					description={t('settings.deepIcons.description')}
+					checked={s.deepIcons}
+					onChange={async (v) => {
+						const r = await saveSetting('deepIcons', v);
+						if (r.ok) v ? deepPlaceAll() : deepForgetAll();
+					}}
+				/>
+			</div>
 			<Field label={t('settings.bulk')} description={t('settings.bulk.description')}>
 				<DialogButton style={{ width: 'auto', minWidth: 140 }} onClick={() => openBulk()}>
 					{t('settings.open')}

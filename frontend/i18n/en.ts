@@ -97,7 +97,7 @@ export const en = {
 	'settings.motion.description': 'The default in the artwork window; Auto, Add missing and Bulk use it too. Animated files are large.',
 	'settings.nsfw': 'Show adult images',
 	'settings.deepIcons': 'Replace icons in Steam files too',
-	'settings.deepIcons.description': 'For Steam games: also writes the icon into the Steam cache and the .ico of Windows shortcuts, so it shows without the plugin and on the desktop. Steam may restore its files; the plugin rewrites them at start. Turning this off gives Steam its files back.',
+	'settings.deepIcons.description': 'For Steam games: the icon also shows without the plugin and on desktop shortcuts. Turning this off brings Steam’s icons back.',
 	'settings.humor': 'Show humor images',
 	'settings.about': 'Open the artwork window from a game’s context menu: “{item}”.',
 
