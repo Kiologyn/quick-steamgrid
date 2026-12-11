@@ -11,7 +11,7 @@ async function fillKinds(appid: number, kinds: AssetKind[], mode: BulkMode): Pro
 	if (!kinds.length) return [];
 	const s = currentSettings();
 	const app = { appid, name: appName(appid), shortcut: isShortcut(appid) };
-	const rows = await planBulk([app], { kinds, mode, sources: ['original', 'sgdb'], nsfw: !!s?.nsfw, humor: !!s?.humor, motion: s?.motion ?? 'static', hasKey: !!s?.hasKey }, () => {});
+	const rows = await planBulk([app], { kinds, mode, sources: ['original', 'sgdb'], nsfw: !!s?.nsfw, humor: !!s?.humor, epilepsy: !!s?.epilepsy, motion: s?.motion ?? 'static', hasKey: !!s?.hasKey }, () => {});
 	await applyBulk(rows, { paused: false, stopped: false }, () => {});
 	return Object.keys(rows[0]?.picks ?? {}) as AssetKind[];
 }

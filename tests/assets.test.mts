@@ -21,11 +21,11 @@ test('a style or size of another type is ignored', () => {
 	assert.equal(p.dimensions, undefined);
 });
 
-test('adult and humor images are off unless asked for', () => {
+test('adult, humor and epilepsy-risk images are off unless asked for', () => {
 	const off = searchParams(assetDef('logo'), DEFAULT_FILTERS);
 	assert.deepEqual([off.nsfw, off.humor, off.epilepsy, off.types], ['false', 'false', 'false', 'static']);
-	const on = searchParams(assetDef('logo'), { ...DEFAULT_FILTERS, nsfw: true, humor: true });
-	assert.deepEqual([on.nsfw, on.humor], ['any', 'any']);
+	const on = searchParams(assetDef('logo'), { ...DEFAULT_FILTERS, nsfw: true, humor: true, epilepsy: true });
+	assert.deepEqual([on.nsfw, on.humor, on.epilepsy], ['any', 'any', 'any']);
 });
 
 test('still, all or animated images; icons are always still', () => {

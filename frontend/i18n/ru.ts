@@ -99,6 +99,7 @@ export const ru: Record<Key, string> = {
 	'settings.deepIcons': 'Менять иконки и в файлах Steam',
 	'settings.deepIcons.description': 'Для игр Steam: иконка видна и без плагина, и на ярлыках рабочего стола. Если выключить, вернутся иконки Steam.',
 	'settings.humor': 'Показывать юмористические картинки',
+	'settings.epilepsy': 'Показывать картинки, опасные при эпилепсии',
 	'settings.about': 'Окно оформления открывается из меню игры: «{item}».',
 
 	'game.notFound': 'В SteamGridDB эта игра не найдена по ID из Steam. Выберите её по названию.',

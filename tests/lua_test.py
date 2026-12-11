@@ -554,7 +554,7 @@ class Backend(unittest.TestCase):
 
     # sgdb.lua: counting
 
-    def count(self, *pages, total, limit=50):
+    def count(self, *pages, total, limit=50, epilepsy="any"):
         rows = [self.py_to_lua({"ok": True, "body": {"data": p, "total": total, "limit": limit}}) for p in pages]
         asked = []
 
@@ -562,7 +562,7 @@ class Backend(unittest.TestCase):
             asked.append(page)
             return rows[page]
 
-        r = self.lua.eval("require('sgdb')").count(fetch)
+        r = self.lua.eval("require('sgdb')").count(fetch, self.py_to_lua({"epilepsy": epilepsy}))
         return r.ok, r.available, r.removed, len(asked)
 
     def test_count_ignores_a_total_that_counts_ico_sizes(self):
@@ -576,6 +576,12 @@ class Backend(unittest.TestCase):
         locked = {"id": 2, "url": "https://x/2.png", "lock": True}
         gone = {"id": 3, "url": "https://x/3.png?", "lock": True}
         self.assertEqual(self.count([ok, gone], [locked, gone], total=4, limit=2), (True, 2, 2, 2))
+
+    def test_epilepsy_risk_is_filtered_by_its_mark(self):
+        safe = {"id": 1, "url": "https://x/1.png", "epilepsy": False}
+        risky = {"id": 2, "url": "https://x/2.png", "epilepsy": True}
+        self.assertEqual(self.count([safe, risky], total=2, epilepsy="false"), (True, 1, 0, 1))
+        self.assertEqual(self.count([safe, risky], total=2, epilepsy="any"), (True, 2, 0, 1))
 
     # data.lua
 

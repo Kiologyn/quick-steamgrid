@@ -99,6 +99,7 @@ export const en = {
 	'settings.deepIcons': 'Replace icons in Steam files too',
 	'settings.deepIcons.description': 'For Steam games: the icon also shows without the plugin and on desktop shortcuts. Turning this off brings Steam’s icons back.',
 	'settings.humor': 'Show humor images',
+	'settings.epilepsy': 'Show epilepsy-risk images',
 	'settings.about': 'Open the artwork window from a game’s context menu: “{item}”.',
 
 	'game.notFound': 'This game is not on SteamGridDB under its Steam ID. Pick it by name.',

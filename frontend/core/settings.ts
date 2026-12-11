@@ -30,7 +30,7 @@ export function useSettings(): Settings | null {
 /** The settings outside React (null until loaded). */
 export const currentSettings = () => state;
 
-export async function saveSetting(name: 'sgdbKey' | 'language' | 'nsfw' | 'humor' | 'motion' | 'deepIcons', value: unknown) {
+export async function saveSetting(name: 'sgdbKey' | 'language' | 'nsfw' | 'humor' | 'epilepsy' | 'motion' | 'deepIcons', value: unknown) {
 	const r = await api.setSetting(name, value);
 	if (r.ok) publish({ ...r.settings, games: state?.games ?? {}, skip: state?.skip ?? {} });
 	return r;

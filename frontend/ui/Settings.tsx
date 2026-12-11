@@ -88,7 +88,10 @@ export function SettingsPage() {
 			<div className={JOINED}>
 				<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
 			</div>
-			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
+			<div className={JOINED}>
+				<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
+			</div>
+			<ToggleField label={t('settings.epilepsy')} checked={s.epilepsy} onChange={(v) => saveSetting('epilepsy', v)} />
 			<div className={DESCRIBED}>
 				<ToggleField
 					label={t('settings.deepIcons')}

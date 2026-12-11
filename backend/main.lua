@@ -80,9 +80,12 @@ function sgdb_steam_meta(appid)
     return sgdb.result({ ok = true, clienticon = m.clienticon, icon = m.icon, logo_position = m.logo_position })
 end
 
-local function images_page(kind, game_id, params, page)
+local function decode_params(params)
     local ok, p = pcall(json.decode, params or "{}")
-    if not ok or type(p) ~= "table" then p = {} end
+    return ok and type(p) == "table" and p or {}
+end
+
+local function images_page(kind, game_id, p, page)
     p.page = math.floor(page or 0)
     return sgdb.get("/" .. kind .. "/game/" .. math.floor(game_id) .. "?" .. sgdb.query_string(p))
 end
@@ -95,14 +98,15 @@ end
 ---@return string
 function sgdb_images(kind, game_id, params, page)
     if not KINDS[kind] then return sgdb.result({ ok = false, error = "bad_kind" }) end
-    local r = images_page(kind, game_id, params, page)
+    local p = decode_params(params)
+    local r = images_page(kind, game_id, p, page)
     if not r.ok then return sgdb.result(r) end
     local list = {}
     local raw = r.body.data or {}
     for _, i in ipairs(raw) do
-        if not sgdb.removed(i) then table.insert(list, image_view(i)) end
+        if not sgdb.removed(i) and not sgdb.filtered(i, p) then table.insert(list, image_view(i)) end
     end
-    -- `count`: images on the page before removed ones were left out (0: past the end).
+    -- `count`: images on the page before any were left out (0: past the end).
     return sgdb.result({ ok = true, images = list, count = #raw, page = r.body.page, total = r.body.total, limit = r.body.limit })
 end
 
@@ -113,7 +117,8 @@ end
 ---@return string
 function sgdb_count(kind, game_id, params)
     if not KINDS[kind] then return sgdb.result({ ok = false, error = "bad_kind" }) end
-    return sgdb.result(sgdb.count(function(page) return images_page(kind, game_id, params, page) end))
+    local p = decode_params(params)
+    return sgdb.result(sgdb.count(function(page) return images_page(kind, game_id, p, page) end, p))
 end
 
 ---@ffi
@@ -253,8 +258,7 @@ function sgdb_best_steam(kind, appids, params)
     local ids = {}
     for id in tostring(appids):gmatch("%d+") do table.insert(ids, id) end
     if #ids == 0 then return sgdb.result({ ok = true, best = {} }) end
-    local ok, p = pcall(json.decode, params or "{}")
-    if not ok or type(p) ~= "table" then p = {} end
+    local p = decode_params(params)
     p.limit = nil
     local r = sgdb.get("/" .. kind .. "/steam/" .. table.concat(ids, ",") .. "?" .. sgdb.query_string(p))
     if not r.ok then
@@ -269,7 +273,7 @@ function sgdb_best_steam(kind, appids, params)
         local images_ = type(item) == "table" and item.success and item.data
         if type(images_) == "table" then
             for _, img in ipairs(images_) do
-                if not sgdb.removed(img) then best[ids[i]] = image_view(img); break end
+                if not sgdb.removed(img) and not sgdb.filtered(img, p) then best[ids[i]] = image_view(img); break end
             end
         end
     end
@@ -310,7 +314,7 @@ end
 -- Settings live in Millennium's plugin config. The API key never goes back to the
 -- frontend: it only learns whether one is saved and its last characters.
 
-local SETTINGS = { language = "string", nsfw = "boolean", humor = "boolean", motion = "string", deepIcons = "boolean" }
+local SETTINGS = { language = "string", nsfw = "boolean", humor = "boolean", epilepsy = "boolean", motion = "string", deepIcons = "boolean" }
 
 local function settings_view()
     local all = millennium.config.get_all() or {}
@@ -322,6 +326,7 @@ local function settings_view()
         language = all.language or "auto",
         nsfw = all.nsfw == true,
         humor = all.humor == true,
+        epilepsy = all.epilepsy == true,
         motion = all.motion or "static",
         deepIcons = all.deepIcons == true,
         games = type(all.games) == "table" and all.games or {},

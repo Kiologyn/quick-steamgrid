@@ -181,7 +181,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const shortcut = isShortcut(appid);
 	const gamepad = useGamepad();
 	const [kind, setKind] = useState<AssetKind>('capsule');
-	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor, motion: settings?.motion ?? 'static' }), [settings?.nsfw, settings?.humor, settings?.motion]);
+	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor, epilepsy: !!settings?.epilepsy, motion: settings?.motion ?? 'static' }), [settings?.nsfw, settings?.humor, settings?.epilepsy, settings?.motion]);
 	const [filters, setFilters] = useState<Partial<Record<AssetKind, Filters>>>({});
 	// The selection is kept per tab, so coming back to a tab keeps it.
 	const [selection, setSelection] = useState<Partial<Record<AssetKind, SgdbImage | null>>>({});
@@ -201,7 +201,8 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const fileInput = useRef<HTMLInputElement>(null);
 
 	const def = assetDef(kind);
-	const f = filters[kind] ?? defaults;
+	// The epilepsy filter is only in the settings, so it always comes from there.
+	const f = { ...(filters[kind] ?? defaults), epilepsy: defaults.epilepsy };
 	// Few games have animated images: resetting shows the still ones too, whatever the settings say.
 	const cleared = canMove(kind) && defaults.motion === 'animated' ? { ...defaults, motion: 'all' as const } : defaults;
 	const selected = selection[kind] ?? null;

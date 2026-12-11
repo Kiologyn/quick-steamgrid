@@ -18,6 +18,7 @@ export interface BulkOptions {
 	sources: BulkSource[];
 	nsfw: boolean;
 	humor: boolean;
+	epilepsy: boolean;
 	motion: Motion;
 	/** SteamGridDB needs a key; without one only official artwork is searched. */
 	hasKey: boolean;
@@ -92,7 +93,7 @@ async function storeAssetsAll(appids: number[]) {
 }
 
 function sgdbParams(kind: AssetKind, opts: BulkOptions) {
-	const p = searchParams(assetDef(kind), { ...DEFAULT_FILTERS, nsfw: opts.nsfw, humor: opts.humor, motion: opts.motion });
+	const p = searchParams(assetDef(kind), { ...DEFAULT_FILTERS, nsfw: opts.nsfw, humor: opts.humor, epilepsy: opts.epilepsy, motion: opts.motion });
 	return p;
 }
 

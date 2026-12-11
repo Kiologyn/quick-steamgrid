@@ -47,7 +47,7 @@ export interface ImagePage {
 	page: number;
 	total: number;
 	limit: number;
-	/** Images on the page before removed ones were left out; 0 past the end. */
+	/** Images on the page before any were left out; 0 past the end. */
 	count: number;
 }
 
@@ -57,6 +57,7 @@ export interface Settings {
 	language: 'auto' | 'ru' | 'en';
 	nsfw: boolean;
 	humor: boolean;
+	epilepsy: boolean;
 	/** Still images, animated ones or both. */
 	motion: Motion;
 	deepIcons: boolean;
@@ -108,6 +109,7 @@ export const api = {
 			language: s?.language ?? 'auto',
 			nsfw: !!s?.nsfw,
 			humor: !!s?.humor,
+			epilepsy: !!s?.epilepsy,
 			motion: MOTIONS.includes(s?.motion as Motion) ? s.motion : 'static',
 			deepIcons: !!s?.deepIcons,
 			games: obj<SgdbGame>(s?.games),

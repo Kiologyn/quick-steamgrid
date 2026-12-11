@@ -102,9 +102,11 @@ export interface Filters {
 	dimension: string;
 	nsfw: boolean;
 	humor: boolean;
+	/** Images marked as an epilepsy risk; only in the settings, not in the window's filters. */
+	epilepsy: boolean;
 }
 
-export const DEFAULT_FILTERS: Filters = { motion: 'static', style: '', dimension: '', nsfw: false, humor: false };
+export const DEFAULT_FILTERS: Filters = { motion: 'static', style: '', dimension: '', nsfw: false, humor: false, epilepsy: false };
 
 /** Query parameters for /{endpoint}/game/{id}; the backend adds the page. */
 export function searchParams(def: AssetDef, f: Filters): Record<string, string> {
@@ -113,7 +115,8 @@ export function searchParams(def: AssetDef, f: Filters): Record<string, string> 
 		mimes: MIMES[def.kind],
 		nsfw: f.nsfw ? 'any' : 'false',
 		humor: f.humor ? 'any' : 'false',
-		epilepsy: 'false',
+		// SteamGridDB ignores this one: the backend leaves the marked images out.
+		epilepsy: f.epilepsy ? 'any' : 'false',
 	};
 	if (f.style && def.styles.includes(f.style)) p.styles = f.style;
 	const dims = f.dimension && def.dimensions.includes(f.dimension) ? [f.dimension] : def.allDimensions;
