@@ -7,33 +7,38 @@ import { openBulk } from '../menuActions';
 import { DataSettings } from './DataSettings';
 import { KeyField } from './KeyField';
 
-/** Steam's OFF | ON switch, for more than two choices. */
+/**
+ * Steam's OFF | ON switch, for more than two choices. Not made of DialogButtons:
+ * Millennium's settings stretch and recolour those, so only the first one showed.
+ */
 function Segments<T extends string>({ options, value, onChange }: { options: { data: T; label: string }[]; value: T; onChange: (v: T) => void }) {
 	return (
-		<Focusable flow-children="row" style={{ display: 'flex', borderRadius: 3, overflow: 'hidden' }}>
+		<Focusable flow-children="row" style={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: '100%', maxWidth: 420, borderRadius: 3, overflow: 'hidden' }}>
 			{options.map((o) => {
 				const on = o.data === value;
+				const pick = () => !on && onChange(o.data);
 				return (
-					<DialogButton
+					<Focusable
 						key={o.data}
-						onClick={() => !on && onChange(o.data)}
+						onActivate={pick}
+						onClick={pick}
 						style={{
-							width: 'auto',
-							minWidth: 66,
+							flex: '1 1 auto',
 							height: 30,
-							margin: 0,
-							padding: '0 14px',
-							borderRadius: 0,
-							fontSize: 14,
+							padding: '0 8px',
+							boxSizing: 'border-box',
+							fontSize: 13,
 							lineHeight: '30px',
+							textAlign: 'center',
 							textTransform: 'uppercase',
 							whiteSpace: 'nowrap',
+							cursor: 'pointer',
 							background: on ? '#2d73ff' : '#3a3f48',
-							color: on ? '#fff' : '#8d9197',
+							color: on ? '#fff' : '#b0b4ba',
 						}}
 					>
 						{o.label}
-					</DialogButton>
+					</Focusable>
 				);
 			})}
 		</Focusable>
@@ -60,7 +65,7 @@ export function SettingsPage() {
 					onChange={(o) => saveSetting('language', o.data)}
 				/>
 			</Field>
-			<Field label={t('settings.motion')} description={t('settings.motion.description')}>
+			<Field label={t('settings.motion')} description={t('settings.motion.description')} childrenLayout="below" childrenContainerWidth="max">
 				<Segments options={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))} value={s.motion} onChange={(m) => saveSetting('motion', m)} />
 			</Field>
 			<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
