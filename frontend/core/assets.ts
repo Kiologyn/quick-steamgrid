@@ -17,11 +17,19 @@ export interface AssetDef {
 	/** Width / height of the preview card. */
 	aspect: number;
 	styles: string[];
-	/** Sizes offered in the filter; the first entry ("") means all of `allDimensions`. */
+	/** Sizes offered in the filter, all that SteamGridDB knows; the first entry ("") means all of `allDimensions`. */
 	dimensions: string[];
-	/** What "any size" sends: grids are shared by covers and headers, so it is never empty for them. */
+	/**
+	 * What "any size" sends. Grids are shared by covers and headers, so it is never empty
+	 * for them, and leaves out the square ones: those fit neither and are shown on request.
+	 */
 	allDimensions: string[];
 }
+
+/** An icon's size is one number; an .ico matches when it has that size inside. */
+const ICON_SIZES = [
+	1024, 768, 512, 310, 256, 194, 192, 180, 160, 152, 150, 144, 128, 120, 114, 100, 96, 90, 80, 76, 72, 64, 60, 57, 56, 54, 48, 40, 35, 32, 28, 24, 20, 16, 14, 10, 8,
+];
 
 export const ASSETS: AssetDef[] = [
 	{
@@ -30,7 +38,7 @@ export const ASSETS: AssetDef[] = [
 		endpoint: 'grids',
 		aspect: 2 / 3,
 		styles: ['alternate', 'blurred', 'white_logo', 'material', 'no_logo'],
-		dimensions: ['', '600x900', '342x482', '660x930'],
+		dimensions: ['', '600x900', '660x930', '342x482', '1024x1024', '512x512'],
 		allDimensions: ['600x900', '342x482', '660x930'],
 	},
 	{
@@ -39,7 +47,7 @@ export const ASSETS: AssetDef[] = [
 		endpoint: 'grids',
 		aspect: 460 / 215,
 		styles: ['alternate', 'blurred', 'white_logo', 'material', 'no_logo'],
-		dimensions: ['', '920x430', '460x215'],
+		dimensions: ['', '920x430', '460x215', '1024x1024', '512x512'],
 		allDimensions: ['920x430', '460x215'],
 	},
 	{
@@ -48,7 +56,7 @@ export const ASSETS: AssetDef[] = [
 		endpoint: 'heroes',
 		aspect: 1920 / 620,
 		styles: ['alternate', 'blurred', 'material'],
-		dimensions: ['', '1920x620', '3840x1240', '1600x650'],
+		dimensions: ['', '3840x1240', '1920x620', '1600x650'],
 		allDimensions: [],
 	},
 	{
@@ -66,7 +74,7 @@ export const ASSETS: AssetDef[] = [
 		endpoint: 'icons',
 		aspect: 1,
 		styles: ['official', 'custom'],
-		dimensions: ['', '1024x1024', '512x512', '256x256', '128x128'],
+		dimensions: ['', ...ICON_SIZES.map(String)],
 		allDimensions: [],
 	},
 ];
@@ -79,6 +87,9 @@ const MIMES: Record<AssetKind, string> = {
 	logo: 'image/png,image/webp',
 	icon: 'image/png,image/vnd.microsoft.icon',
 };
+
+/** "600x900" → "600×900"; icons: "256" → "256×256". */
+export const sizeLabel = (dimension: string) => (dimension.includes('x') ? dimension.replace('x', '×') : `${dimension}×${dimension}`);
 
 export function assetDef(kind: AssetKind): AssetDef {
 	return ASSETS.find((a) => a.kind === kind)!;

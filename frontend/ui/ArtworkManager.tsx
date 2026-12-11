@@ -2,7 +2,7 @@ import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millenn
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_KINDS, applyImage, resetAll, resetImage } from '../core/actions';
 import { currentArtwork } from '../core/artwork';
-import { ASSETS, DEFAULT_FILTERS, MOTIONS, assetDef, canMove, isVideo, type AssetKind, type Filters } from '../core/assets';
+import { ASSETS, DEFAULT_FILTERS, MOTIONS, assetDef, canMove, isVideo, sizeLabel, type AssetKind, type Filters } from '../core/assets';
 import { resolveGame } from '../core/games';
 import { currentIcon } from '../core/icons';
 import { findOriginals, type Originals } from '../core/originals';
@@ -124,7 +124,7 @@ function Tabs({ active, onChange, gamepad, children }: { active: AssetKind; onCh
 function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filters: Filters; onChange: (f: Filters) => void; onFile?: () => void }) {
 	const def = assetDef(kind);
 	const styles = [{ data: '', label: t('filter.any') }, ...def.styles.map((s) => ({ data: s, label: t(`style.${s}` as Key) }))];
-	const sizes = def.dimensions.map((d) => ({ data: d, label: d ? d.replace('x', '×') : t('filter.any') }));
+	const sizes = def.dimensions.map((d) => ({ data: d, label: d ? sizeLabel(d) : t('filter.any') }));
 	const label = (text: string) => <span style={{ color: '#8b929a', fontSize: 12, whiteSpace: 'nowrap' }}>{text}</span>;
 	return (
 		<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 0' }}>

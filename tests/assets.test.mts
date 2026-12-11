@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ASSETS, DEFAULT_FILTERS, assetDef, isVideo, searchParams } from '../frontend/core/assets.ts';
+import { ASSETS, DEFAULT_FILTERS, assetDef, isVideo, searchParams, sizeLabel } from '../frontend/core/assets.ts';
 
 test('covers and wide covers share the grids endpoint but never mix sizes', () => {
 	const cover = searchParams(assetDef('capsule'), DEFAULT_FILTERS);
@@ -13,6 +13,21 @@ test('a chosen size and style are sent as is', () => {
 	const p = searchParams(assetDef('capsule'), { ...DEFAULT_FILTERS, style: 'material', dimension: '342x482' });
 	assert.equal(p.styles, 'material');
 	assert.equal(p.dimensions, '342x482');
+});
+
+test('square grids are offered for both covers but only on request', () => {
+	for (const kind of ['capsule', 'header'] as const) {
+		assert.ok(!searchParams(assetDef(kind), DEFAULT_FILTERS).dimensions.includes('512x512'));
+		assert.equal(searchParams(assetDef(kind), { ...DEFAULT_FILTERS, dimension: '512x512' }).dimensions, '512x512');
+	}
+});
+
+test('icon sizes are single numbers, as SteamGridDB wants them', () => {
+	const sizes = assetDef('icon').dimensions.slice(1);
+	assert.equal(sizes.length, 37);
+	assert.ok(sizes.every((s) => /^\d+$/.test(s)));
+	assert.equal(searchParams(assetDef('icon'), { ...DEFAULT_FILTERS, dimension: '256' }).dimensions, '256');
+	assert.deepEqual(['256', '600x900'].map(sizeLabel), ['256×256', '600×900']);
 });
 
 test('a style or size of another type is ignored', () => {
