@@ -46,7 +46,7 @@ const must = <T extends { ok: boolean; error?: string }>(r: T) => {
 	return r as Extract<T, { ok: true }>;
 };
 
-/** Export and import, cache, history and the skip list. */
+/** Export and import, cache and the skip list. */
 export function DataSettings() {
 	const s = useSettings();
 	const [exports, setExports] = useState<string[]>([]);
@@ -99,15 +99,6 @@ export function DataSettings() {
 						<span style={{ color: '#8b929a' }}>{t('settings.import.none')}</span>
 					)}
 				</Focusable>
-			</Field>
-			<Field label={t('settings.history')}>
-				<Action
-					label={t('settings.history.clear')}
-					run={async () => {
-						must(await api.historyClear());
-						return t('settings.history.cleared');
-					}}
-				/>
 			</Field>
 			<Field label={t('settings.cache')}>
 				<Action label={t('settings.cache')} run={async () => t('settings.cache.done', { n: must(await api.cleanCache()).removed })} />
