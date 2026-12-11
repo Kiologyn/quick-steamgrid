@@ -45,6 +45,9 @@ function Segments<T extends string>({ options, value, onChange }: { options: { d
 	);
 }
 
+/** Steam leaves a gap under every switch: this one is taken off where the next row belongs to the same group. */
+const JOINED = 'quick-steamgrid-joined';
+
 /** The plugin's page in Millennium's settings. */
 export function SettingsPage() {
 	useLanguage();
@@ -52,6 +55,7 @@ export function SettingsPage() {
 	if (!s) return null;
 	return (
 		<>
+			<style>{`.${JOINED} ._DialogInputContainer { margin-bottom: 0; }`}</style>
 			<Field description={t('settings.about', { item: `Quick SteamGrid → ${t('menu.artwork')}` })} />
 			<KeyField />
 			<Field label={t('settings.language')}>
@@ -68,7 +72,9 @@ export function SettingsPage() {
 			<Field label={t('settings.motion')} description={t('settings.motion.description')} childrenLayout="below" childrenContainerWidth="max">
 				<Segments options={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))} value={s.motion} onChange={(m) => saveSetting('motion', m)} />
 			</Field>
-			<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
+			<div className={JOINED}>
+				<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
+			</div>
 			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
 			<ToggleField
 				label={t('settings.deepIcons')}
