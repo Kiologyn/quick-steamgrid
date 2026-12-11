@@ -1,7 +1,7 @@
 import { api, type IconEntry } from '../sgdb/api';
 import { appStore, isShortcut, overview } from '../steam/app';
 import { accountId, gridIconURL, setIconOverride, setIconOverrides, setShortcutIcon, shortcutExe, steamIconURL } from '../steam/icons';
-import { ICO_SIZES, base64ToBytes, buildIco, bytesToBase64, fitSquare } from './ico';
+import { ICO_SIZES, base64ToBytes, buildIco, bytesToBase64, fitSquare, largestPng } from './ico';
 import { currentSettings, loadSettings } from './settings';
 import { loadSource, type ImageSource } from './source';
 
@@ -66,6 +66,11 @@ async function decodeBlob(blob: Blob): Promise<ImageBitmap> {
 			img.src = objectUrl;
 			await img.decode();
 			return await createImageBitmap(img);
+		} catch (e) {
+			// Others have a wrong size in their header: take the PNG out.
+			const png = largestPng(new Uint8Array(await blob.arrayBuffer()));
+			if (!png) throw e;
+			return await createImageBitmap(new Blob([png], { type: 'image/png' }));
 		} finally {
 			URL.revokeObjectURL(objectUrl);
 		}

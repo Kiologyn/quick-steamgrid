@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { base64ToBytes, buildIco, bytesToBase64, fitSquare } from '../frontend/core/ico.ts';
+import { base64ToBytes, buildIco, bytesToBase64, fitSquare, largestPng } from '../frontend/core/ico.ts';
 
 const png = (n: number, fill: number) => new Uint8Array(n).fill(fill);
 
@@ -20,6 +20,28 @@ test('ico header and directory point at each PNG frame', () => {
 	assert.deepEqual([v.getUint32(30, true), v.getUint32(34, true)], [4, header + 10]);
 	assert.equal(ico.length, header + 14);
 	assert.deepEqual([...ico.subarray(header + 10)], [2, 2, 2, 2]);
+});
+
+test('the largest PNG is taken out of an ico, by its real size', () => {
+	// Signature, IHDR length and name, then the width.
+	const real = (width: number, length: number) => {
+		const b = new Uint8Array(length);
+		const v = new DataView(b.buffer);
+		v.setUint32(0, 0x89504e47);
+		v.setUint32(16, width);
+		return b;
+	};
+	const big = real(1024, 60); // listed as 256, like SteamGridDB icon 39117
+	const bmp = png(40, 7);
+	const ico = buildIco([
+		{ size: 48, png: real(48, 30) },
+		{ size: 256, png: big },
+		{ size: 32, png: bmp },
+	]);
+	assert.deepEqual(largestPng(ico), big);
+	assert.equal(largestPng(buildIco([{ size: 32, png: bmp }])), null);
+	assert.equal(largestPng(ico.subarray(0, 60)), null); // cut off
+	assert.equal(largestPng(real(16, 30)), null); // not an ico
 });
 
 test('base64 round trip, larger than one encoding block', () => {
