@@ -29,8 +29,7 @@ Right-click a game in the library (or press the menu button on it in Big Picture
 - **Official artwork** — take the images from Steam, and for non-Steam games find them in Steam or GOG by the game's launch command or its SteamGridDB entry.
 - **Your own files** — choose an image file, or paste an image or a link with Ctrl+V.
 - **Working icons** — custom icons for Steam games, and real `.ico` icons for non-Steam shortcuts that also show on desktop shortcuts. An optional deep mode writes icons into Steam's own files, so they show even without the plugin.
-- **History and undo** — every change is recorded; undo the last one with Ctrl+Z or any earlier one from the history.
-- **Bulk artwork** — fill in or replace artwork for all games, Steam games only, non-Steam games only or a collection. Review what was found, untick what you don't want, pause or stop at any time, and undo the whole run with one button.
+- **Bulk artwork** — fill in or replace artwork for all games, Steam games only, non-Steam games only or a collection. Review what was found, untick what you don't want, and pause or stop at any time.
 - **Big Picture and controller** — works in Big Picture mode; switch tabs with LB/RB.
 - **Export and import** — save your artwork and the plugin's data to a folder and put them back later.
 - **English and Russian** — follows Steam's language, or pick one in the settings.

@@ -164,15 +164,6 @@ export const api = {
 		return r.ok ? { ...r, best: r.best && !Array.isArray(r.best) ? r.best : {} } : r;
 	},
 
-	// History
-	historyBackup: (account: string, appid: number, type: number, run: string) => call<Result<{ id: string }>>(backend.history_backup(account, appid, type, run)),
-	async historyList(appid: number, run = ''): Promise<HistoryEntry[]> {
-		const r = await call<Result<{ entries: HistoryEntry[] }>>(backend.history_list(appid, run));
-		return r.ok ? list<HistoryEntry>(r.entries) : [];
-	},
-	historyTake: (id: string) => call<Result<{ entry: HistoryEntry; file?: Prepared | Fail }>>(backend.history_take(id)),
-	historyClear: () => call<Result<{}>>(backend.history_clear()),
-
 	// Data
 	dataExport: (account: string) => call<Result<{ path: string; name: string; files: number }>>(backend.data_export(account)),
 	async dataExports(): Promise<{ exports: string[]; folder: string }> {
@@ -191,18 +182,6 @@ export interface Prepared {
 	size: number;
 	mime: string;
 	chunks: number;
-}
-
-export interface HistoryEntry {
-	id: string;
-	appid: number;
-	/** Steam asset type 0–3, or 4 for the icon. */
-	type: number;
-	/** Unix seconds. */
-	at: number;
-	/** Set when a custom file was there before (it is kept for undo). */
-	ext?: string;
-	run?: string;
 }
 
 /** What the backend finds as official artwork (URLs). */

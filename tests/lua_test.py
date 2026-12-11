@@ -577,33 +577,6 @@ class Backend(unittest.TestCase):
         gone = {"id": 3, "url": "https://x/3.png?", "lock": True}
         self.assertEqual(self.count([ok, gone], [locked, gone], total=4, limit=2), (True, 2, 2, 2))
 
-    # history.lua
-
-    def test_history_backs_up_and_takes_back(self):
-        self.real_json()
-        hist = self.lua.eval("require('history')")
-        self.write(self.user_file("grid", "620p.jpg"), b"old-cover")
-        a = hist.backup(self.ACCOUNT, 620, 0, "")
-        b = hist.backup(self.ACCOUNT, 620, 1, "run1")  # no hero before
-        self.assertTrue(a.ok and b.ok)
-        entries = hist.list(620, "")
-        self.assertEqual([entries[1].type, entries[2].type], [1, 0])  # newest first
-        self.assertEqual(len(hist.list(620, "run1")), 1)
-        t = hist.take(a.id)
-        self.assertEqual(t.entry.ext, "jpg")
-        self.assertEqual(self.read(t.entry.path), b"old-cover")
-        self.assertIsNone(hist.take(b.id).entry.path)
-        self.assertEqual(len(hist.list(0, "")), 0)
-
-    def test_history_keeps_a_limit(self):
-        self.real_json()
-        hist = self.lua.eval("require('history')")
-        hist.LIMIT = 3
-        for i in range(5):
-            self.fakes.now = i
-            hist.backup(self.ACCOUNT, i, 0, "")
-        self.assertEqual([e.appid for e in hist.list(0, "").values()], [4, 3, 2])
-
     # data.lua
 
     def test_artwork_file_names(self):

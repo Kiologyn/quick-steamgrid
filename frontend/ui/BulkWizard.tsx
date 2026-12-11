@@ -1,6 +1,5 @@
 import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
 import { useMemo, useRef, useState } from 'react';
-import { newRunId, undoRun } from '../core/actions';
 import { ASSETS, type AssetKind } from '../core/assets';
 import { applyBulk, pickCount, planBulk, type BulkControl, type BulkMode, type BulkRow, type BulkSource } from '../core/bulk';
 import { useSettings } from '../core/settings';
@@ -16,9 +15,7 @@ type Phase =
 	| { name: 'finding'; done: number; total: number }
 	| { name: 'review' }
 	| { name: 'applying'; done: number; total: number }
-	| { name: 'done'; ok: number; failed: number }
-	| { name: 'undoing'; done: number; total: number }
-	| { name: 'undone'; n: number };
+	| { name: 'done'; ok: number; failed: number };
 
 const box: React.CSSProperties = { background: 'rgba(255,255,255,0.04)', borderRadius: 3, padding: '10px 12px' };
 const label: React.CSSProperties = { color: '#8b929a', fontSize: 12, marginBottom: 6 };
@@ -32,7 +29,7 @@ function Bar({ done, total }: { done: number; total: number }) {
 	);
 }
 
-/** Fills in or replaces artwork for many games at once, as one run that can be undone. */
+/** Fills in or replaces artwork for many games at once. */
 export function BulkWizard({ appid }: { appid?: number }) {
 	useLanguage();
 	const settings = useSettings();
@@ -47,7 +44,6 @@ export function BulkWizard({ appid }: { appid?: number }) {
 	const [rows, setRows] = useState<BulkRow[]>([]);
 	const [paused, setPaused] = useState(false);
 	const control = useRef<BulkControl>({ paused: false, stopped: false });
-	const run = useRef('');
 
 	const orders = SOURCE_ORDERS.filter((o) => hasKey || !o.includes('sgdb'));
 	const sources = orders[Math.min(order, orders.length - 1)] ?? ['original'];
@@ -78,18 +74,11 @@ export function BulkWizard({ appid }: { appid?: number }) {
 	const apply = async () => {
 		control.current = { paused: false, stopped: false };
 		setPaused(false);
-		run.current = newRunId();
 		const total = pickCount(rows);
 		setPhase({ name: 'applying', done: 0, total });
-		const r = await applyBulk(rows, run.current, control.current, (done) => setPhase({ name: 'applying', done, total }));
+		const r = await applyBulk(rows, control.current, (done) => setPhase({ name: 'applying', done, total }));
 		setRows([...rows]);
 		setPhase({ name: 'done', ok: r.ok, failed: r.failed });
-	};
-
-	const undoAll = async () => {
-		setPhase({ name: 'undoing', done: 0, total: 0 });
-		const n = await undoRun(run.current, (done, total) => setPhase({ name: 'undoing', done, total }));
-		setPhase({ name: 'undone', n });
 	};
 
 	const toggleRow = (i: number) => setRows(rows.map((r, j) => (j === i ? { ...r, enabled: !r.enabled } : r)));
@@ -186,39 +175,23 @@ export function BulkWizard({ appid }: { appid?: number }) {
 				</Focusable>
 			</div>
 		);
-	} else if (phase.name === 'applying' || phase.name === 'undoing') {
+	} else if (phase.name === 'applying') {
 		body = (
 			<Focusable flow-children="column" style={{ maxWidth: 640 }}>
-				<div>{t(phase.name === 'applying' ? 'bulk.applying' : 'bulk.undoing', { done: phase.done, total: phase.total || '…' })}</div>
+				<div>{t('bulk.applying', { done: phase.done, total: phase.total || '…' })}</div>
 				<Bar done={phase.done} total={phase.total} />
-				{phase.name === 'applying' && (
-					<Focusable flow-children="row" style={{ display: 'flex', gap: 8 }}>
-						<DialogButton
-							style={{ width: 'auto', minWidth: 140 }}
-							onClick={() => {
-								control.current.paused = !control.current.paused;
-								setPaused(control.current.paused);
-							}}
-						>
-							{paused ? t('bulk.resume') : t('bulk.pause')}
-						</DialogButton>
-						<DialogButton style={{ width: 'auto', minWidth: 140 }} onClick={() => (control.current.stopped = true)}>
-							{t('bulk.stop')}
-						</DialogButton>
-					</Focusable>
-				)}
-			</Focusable>
-		);
-	} else if (phase.name === 'done') {
-		body = (
-			<Focusable flow-children="column" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 640 }}>
-				<div>{t('bulk.done', { ok: phase.ok, failed: phase.failed })}</div>
 				<Focusable flow-children="row" style={{ display: 'flex', gap: 8 }}>
-					<DialogButton style={{ width: 'auto', minWidth: 160 }} disabled={!phase.ok} onClick={undoAll}>
-						{t('bulk.undoAll')}
+					<DialogButton
+						style={{ width: 'auto', minWidth: 140 }}
+						onClick={() => {
+							control.current.paused = !control.current.paused;
+							setPaused(control.current.paused);
+						}}
+					>
+						{paused ? t('bulk.resume') : t('bulk.pause')}
 					</DialogButton>
-					<DialogButton style={{ width: 'auto', minWidth: 160 }} onClick={() => setPhase({ name: 'setup' })}>
-						{t('bulk.back')}
+					<DialogButton style={{ width: 'auto', minWidth: 140 }} onClick={() => (control.current.stopped = true)}>
+						{t('bulk.stop')}
 					</DialogButton>
 				</Focusable>
 			</Focusable>
@@ -226,7 +199,7 @@ export function BulkWizard({ appid }: { appid?: number }) {
 	} else {
 		body = (
 			<Focusable flow-children="column" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 640 }}>
-				<div>{t('bulk.undone', { n: phase.n })}</div>
+				<div>{t('bulk.done', { ok: phase.ok, failed: phase.failed })}</div>
 				<DialogButton style={{ width: 'auto', alignSelf: 'flex-start', minWidth: 160 }} onClick={() => setPhase({ name: 'setup' })}>
 					{t('bulk.back')}
 				</DialogButton>

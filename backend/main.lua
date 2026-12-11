@@ -6,7 +6,6 @@ local sgdb       = require("sgdb")
 local images     = require("images")
 local icons      = require("icons")
 local originals  = require("originals")
-local history    = require("history")
 local data       = require("data")
 local web        = require("web")
 
@@ -275,50 +274,6 @@ function sgdb_best_steam(kind, appids, params)
         end
     end
     return sgdb.result({ ok = true, best = best })
-end
-
--- History (undo) ----------------------------------------------------------------
-
----@ffi
----@param account_id string
----@param appid number
----@param asset_type number 0-3 Steam asset types, 4 the icon
----@param run string bulk run id or ""
----@return string
-function history_backup(account_id, appid, asset_type, run)
-    local file = nil
-    -- Shortcut appids have the high bit set; their icon is our .ico, not a grid file.
-    if math.floor(asset_type) == 4 and tonumber(appid) >= 2147483648 then
-        file = icons.shortcut_file(appid) or false
-    end
-    return json.encode(history.backup(tostring(account_id), appid, math.floor(asset_type), tostring(run or ""), file))
-end
-
----@ffi
----@param appid number 0 for all games
----@param run string "" for all runs
----@return string
-function history_list(appid, run)
-    return json.encode({ ok = true, entries = history.list(math.floor(appid or 0), tostring(run or "")) })
-end
-
----@ffi
----@param id string history entry id
----@return string
-function history_take(id)
-    local r = history.take(tostring(id))
-    if r.ok and r.entry.path then
-        r.file = images.register(r.entry.path)
-        r.entry.path = nil
-    end
-    return json.encode(r)
-end
-
----@ffi
----@return string
-function history_clear()
-    history.clear()
-    return json.encode({ ok = true })
 end
 
 -- Data (stage 6) ------------------------------------------------------------------

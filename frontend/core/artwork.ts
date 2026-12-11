@@ -31,11 +31,9 @@ async function toSteamFormat(b64: string, mime: string): Promise<{ b64: string; 
 	return { b64: dataUrl.slice(dataUrl.indexOf(',') + 1), ext: 'png' };
 }
 
-/** `before` runs once the image is ready, right before anything changes. */
-export async function applyArtwork(appid: number, type: AssetType, src: ImageSource, before?: () => Promise<void>) {
+export async function applyArtwork(appid: number, type: AssetType, src: ImageSource) {
 	const { b64, mime } = await loadSource(src);
 	const img = await toSteamFormat(b64, mime);
-	await before?.();
 	// A custom .jpg wins over a .png of the same type, so the old file goes first.
 	await SteamClient.Apps.ClearCustomArtworkForApp(appid, type);
 	await new Promise((r) => setTimeout(r, 300));
