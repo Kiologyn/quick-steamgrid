@@ -355,7 +355,7 @@ end
 -- Settings live in Millennium's plugin config. The API key never goes back to the
 -- frontend: it only learns whether one is saved and its last characters.
 
-local SETTINGS = { language = "string", nsfw = "boolean", humor = "boolean", deepIcons = "boolean" }
+local SETTINGS = { language = "string", nsfw = "boolean", humor = "boolean", motion = "string", deepIcons = "boolean" }
 
 local function settings_view()
     local all = millennium.config.get_all() or {}
@@ -367,6 +367,7 @@ local function settings_view()
         language = all.language or "auto",
         nsfw = all.nsfw == true,
         humor = all.humor == true,
+        motion = all.motion or "static",
         deepIcons = all.deepIcons == true,
         games = type(all.games) == "table" and all.games or {},
         skip = type(all.skip) == "table" and all.skip or {},

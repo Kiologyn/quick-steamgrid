@@ -2,7 +2,7 @@ import { api } from '../sgdb/api';
 import type { LibraryApp } from '../steam/library';
 import type { LogoPosition } from '../steam/logo';
 import { ALL_KINDS, applyImage, isCustom } from './actions';
-import { DEFAULT_FILTERS, assetDef, searchParams, type AssetKind } from './assets';
+import { DEFAULT_FILTERS, assetDef, searchParams, type AssetKind, type Motion } from './assets';
 import { resolveGame } from './games';
 import { findOriginals } from './originals';
 
@@ -19,6 +19,7 @@ export interface BulkOptions {
 	sources: BulkSource[];
 	nsfw: boolean;
 	humor: boolean;
+	motion: Motion;
 	/** SteamGridDB needs a key; without one only official artwork is searched. */
 	hasKey: boolean;
 }
@@ -92,7 +93,7 @@ async function storeAssetsAll(appids: number[]) {
 }
 
 function sgdbParams(kind: AssetKind, opts: BulkOptions) {
-	const p = searchParams(assetDef(kind), { ...DEFAULT_FILTERS, nsfw: opts.nsfw, humor: opts.humor });
+	const p = searchParams(assetDef(kind), { ...DEFAULT_FILTERS, nsfw: opts.nsfw, humor: opts.humor, motion: opts.motion });
 	return p;
 }
 

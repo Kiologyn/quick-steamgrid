@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ASSETS, DEFAULT_FILTERS, assetDef, searchParams } from '../frontend/core/assets.ts';
+import { ASSETS, DEFAULT_FILTERS, assetDef, isVideo, searchParams } from '../frontend/core/assets.ts';
 
 test('covers and wide covers share the grids endpoint but never mix sizes', () => {
 	const cover = searchParams(assetDef('capsule'), DEFAULT_FILTERS);
@@ -26,6 +26,16 @@ test('adult and humor images are off unless asked for', () => {
 	assert.deepEqual([off.nsfw, off.humor, off.epilepsy, off.types], ['false', 'false', 'false', 'static']);
 	const on = searchParams(assetDef('logo'), { ...DEFAULT_FILTERS, nsfw: true, humor: true });
 	assert.deepEqual([on.nsfw, on.humor], ['any', 'any']);
+});
+
+test('still, all or animated images; icons are always still', () => {
+	const types = (kind: 'hero' | 'icon', motion: 'static' | 'all' | 'animated') => searchParams(assetDef(kind), { ...DEFAULT_FILTERS, motion }).types;
+	assert.deepEqual([types('hero', 'static'), types('hero', 'all'), types('hero', 'animated')], ['static', 'static,animated', 'animated']);
+	assert.deepEqual([types('icon', 'all'), types('icon', 'animated')], ['static', 'static']);
+});
+
+test('a video thumbnail is told from a picture', () => {
+	assert.deepEqual(['https://x/a.webm', 'https://x/a.webm?1', 'https://x/a.webp', 'data:image/png;base64,webm'].map(isVideo), [true, true, false, false]);
 });
 
 test('logos ask only for formats with transparency', () => {

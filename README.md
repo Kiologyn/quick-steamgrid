@@ -23,7 +23,7 @@ Right-click a game in the library (or press the menu button on it in Big Picture
 
 ## Features
 
-- **Artwork window** — tabs for the cover, wide cover, background, logo and icon. Browse SteamGridDB with filters for style, size, adult and humor images; a click applies an image. The window can be resized.
+- **Artwork window** — tabs for the cover, wide cover, background, logo and icon. Browse SteamGridDB with filters for style, size, animated, adult and humor images; a click applies an image. The window can be resized.
 - **Live preview** — see how the cover, background and logo look together on the game page before you apply them. Click a part of the preview to open its tab.
 - **Logo position** — move and resize the logo over the background, or go back to the official position.
 - **Official artwork** — take the images from Steam, and for non-Steam games find them in Steam or GOG by the game's launch command or its SteamGridDB entry.

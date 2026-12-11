@@ -1,6 +1,8 @@
 // Typed wrappers over the Lua backend. Lua returns JSON strings; Millennium may hand
 // them over already parsed, so both forms are accepted.
 
+import { MOTIONS, type Motion } from '../core/assets';
+
 export interface Fail {
 	ok: false;
 	error: string;
@@ -55,6 +57,8 @@ export interface Settings {
 	language: 'auto' | 'ru' | 'en';
 	nsfw: boolean;
 	humor: boolean;
+	/** Still images, animated ones or both. */
+	motion: Motion;
 	deepIcons: boolean;
 	games: Record<string, SgdbGame>;
 	/** Games left out of bulk operations (appid → true). */
@@ -104,6 +108,7 @@ export const api = {
 			language: s?.language ?? 'auto',
 			nsfw: !!s?.nsfw,
 			humor: !!s?.humor,
+			motion: MOTIONS.includes(s?.motion as Motion) ? s.motion : 'static',
 			deepIcons: !!s?.deepIcons,
 			games: obj<SgdbGame>(s?.games),
 			skip: obj<boolean>(s?.skip),

@@ -24,6 +24,10 @@ export const ru: Record<Key, string> = {
 	'filter.style': 'Стиль',
 	'filter.size': 'Размер',
 	'filter.any': 'Любой',
+	'filter.motion': 'Анимация',
+	'motion.static': 'Статичные',
+	'motion.all': 'Все',
+	'motion.animated': 'Анимированные',
 	'filter.nsfw': '18+',
 	'filter.humor': 'Юмор',
 
@@ -51,6 +55,7 @@ export const ru: Record<Key, string> = {
 	'grid.resetFilters': 'Сбросить фильтры',
 
 	'footer.nothing': 'Нажмите на картинку, чтобы поставить её',
+	'footer.animated': 'анимированная',
 	'footer.author': 'автор {author}',
 	'footer.applying': 'Применяю…',
 	'footer.reset': 'Вернуть стандартную',
@@ -88,6 +93,8 @@ export const ru: Record<Key, string> = {
 	'settings.language': 'Язык',
 	'settings.language.auto': 'Как в Steam',
 	'settings.searchDefaults': 'Поиск',
+	'settings.motion': 'Статичные и анимированные картинки',
+	'settings.motion.description': 'Что показывать в окне по умолчанию и что ставят «Авто», «Дополнить» и массовый режим. Анимированные файлы тяжёлые: часто 2–30 МБ.',
 	'settings.nsfw': 'Показывать картинки 18+',
 	'settings.deepIcons': 'Менять иконки и в файлах Steam',
 	'settings.deepIcons.description': 'Для игр Steam: иконка записывается ещё и в кэш Steam и в .ico ярлыков Windows — видна без плагина и на рабочем столе. Steam может вернуть свои файлы, плагин перезаписывает их при запуске. Если выключить, Steam получит свои файлы обратно.',

@@ -68,7 +68,7 @@ export function BulkWizard({ appid }: { appid?: number }) {
 
 	const find = async () => {
 		setPhase({ name: 'finding', done: 0, total: 0 });
-		const found = await planBulk(apps, { kinds, mode, sources, nsfw: !!settings?.nsfw, humor: !!settings?.humor, hasKey }, (done, total) =>
+		const found = await planBulk(apps, { kinds, mode, sources, nsfw: !!settings?.nsfw, humor: !!settings?.humor, motion: settings?.motion ?? 'static', hasKey }, (done, total) =>
 			setPhase({ name: 'finding', done, total }),
 		);
 		setRows(found);

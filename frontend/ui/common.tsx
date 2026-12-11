@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isVideo } from '../core/assets';
 import { en } from '../i18n/en';
 import { t, type Key } from '../i18n';
 import { downloadImage } from '../sgdb/api';
@@ -12,10 +13,21 @@ export function errorText(code: string): string {
 }
 
 /**
+ * An image, or the silent looped video SteamGridDB has as the thumbnail of an
+ * animated one. `fallback` is shown when the video cannot be played.
+ */
+export function RemoteImage({ src, style, alt, fallback }: { src: string; style?: React.CSSProperties; alt?: string; fallback?: string }) {
+	const [broken, setBroken] = useState('');
+	if (!isVideo(src)) return <RemoteStill src={src} style={style} alt={alt} />;
+	if (broken !== src) return <video key={src} src={src} autoPlay loop muted playsInline disablePictureInPicture draggable={false} onError={() => setBroken(src)} style={style} />;
+	return fallback ? <RemoteStill src={fallback} style={style} alt={alt} /> : <div style={{ ...style, background: 'rgba(255,255,255,0.04)' }} />;
+}
+
+/**
  * <img> that falls back to loading through the backend: the Steam UI may refuse
  * some image hosts directly.
  */
-export function RemoteImage({ src, style, alt = '' }: { src: string; style?: React.CSSProperties; alt?: string }) {
+function RemoteStill({ src, style, alt = '' }: { src: string; style?: React.CSSProperties; alt?: string }) {
 	const [url, setUrl] = useState(src);
 	const [failed, setFailed] = useState(false);
 	const [prev, setPrev] = useState(src);

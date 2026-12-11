@@ -2,7 +2,7 @@ import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millenn
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_KINDS, applyImage, resetAll, resetImage, undoEntry, undoLast } from '../core/actions';
 import { currentArtwork } from '../core/artwork';
-import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
+import { ASSETS, DEFAULT_FILTERS, MOTIONS, assetDef, canMove, isVideo, type AssetKind, type Filters } from '../core/assets';
 import { resolveGame } from '../core/games';
 import { currentIcon } from '../core/icons';
 import { findOriginals, type Originals } from '../core/originals';
@@ -141,6 +141,18 @@ function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filte
 					</div>
 				</>
 			)}
+			{canMove(kind) && (
+				<>
+					{label(t('filter.motion'))}
+					<div style={{ minWidth: 150 }}>
+						<Dropdown
+							rgOptions={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))}
+							selectedOption={filters.motion}
+							onChange={(o) => onChange({ ...filters, motion: o.data })}
+						/>
+					</div>
+				</>
+			)}
 			<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
 				{label(t('filter.nsfw'))}
 				<Toggle value={filters.nsfw} onChange={(v) => onChange({ ...filters, nsfw: v })} />
@@ -170,7 +182,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const shortcut = isShortcut(appid);
 	const gamepad = useGamepad();
 	const [kind, setKind] = useState<AssetKind>('capsule');
-	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor }), [settings?.nsfw, settings?.humor]);
+	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor, motion: settings?.motion ?? 'static' }), [settings?.nsfw, settings?.humor, settings?.motion]);
 	const [filters, setFilters] = useState<Partial<Record<AssetKind, Filters>>>({});
 	// The selection is kept per tab, so coming back to a tab keeps it.
 	const [selection, setSelection] = useState<Partial<Record<AssetKind, SgdbImage | null>>>({});
@@ -192,6 +204,8 @@ export function ArtworkManager({ appid }: { appid: number }) {
 
 	const def = assetDef(kind);
 	const f = filters[kind] ?? defaults;
+	// Few games have animated images: resetting shows the still ones too, whatever the settings say.
+	const cleared = canMove(kind) && defaults.motion === 'animated' ? { ...defaults, motion: 'all' as const } : defaults;
 	const selected = selection[kind] ?? null;
 	const gameId = game.status === 'found' ? game.game.id : 0;
 	const found = game.status === 'found' && hasKey && !picking;
@@ -431,7 +445,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						onSelect={choose}
 						onHover={setHovered}
 						focusRequest={focusRequest}
-						onResetFilters={JSON.stringify(f) === JSON.stringify(defaults) ? undefined : () => setFilters((all) => ({ ...all, [kind]: defaults }))}
+						onResetFilters={JSON.stringify(f) === JSON.stringify(cleared) ? undefined : () => setFilters((all) => ({ ...all, [kind]: cleared }))}
 					/>
 				</div>
 			</>
@@ -443,6 +457,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		? [
 				about.width ? `${about.width}×${about.height}` : '',
 				t(`style.${about.style}` as Key) || about.style,
+				isVideo(about.thumb) ? t('footer.animated') : '',
 				about.author ? t('footer.author', { author: about.author }) : '',
 				about.upvotes || about.downvotes ? `▲${about.upvotes} ▼${about.downvotes}` : '',
 			]

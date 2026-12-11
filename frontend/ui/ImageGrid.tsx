@@ -98,7 +98,7 @@ export function ImageGrid({
 	current: { url: string | null; custom: boolean };
 	selected: SgdbImage | null;
 	onSelect: (img: SgdbImage | null) => void;
-	/** Given only when filters other than the defaults are set. */
+	/** Given only when there are filters to reset. */
 	onResetFilters?: () => void;
 	/** Changes when the focus should move onto the selected card (after LB/RB). */
 	focusRequest: number;
@@ -190,9 +190,9 @@ export function ImageGrid({
 
 	// Logos and icons are transparent: a mid-tone backdrop and no cropping.
 	const logo = def.kind === 'logo' || def.kind === 'icon';
-	const picture = (src: string) => (
+	const picture = (src: string, fallback?: string) => (
 		<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
-			<RemoteImage src={src} style={fit(logo)} />
+			<RemoteImage src={src} fallback={fallback} style={fit(logo)} />
 		</div>
 	);
 	return (
@@ -225,7 +225,7 @@ export function ImageGrid({
 						onHover={() => onHover?.(image)}
 						label={label || undefined}
 					>
-						{picture(image.thumb || image.url)}
+						{picture(image.thumb || image.url, image.url)}
 					</Card>
 				))}
 				{loading && Array.from({ length: images.length ? 6 : 12 }, (_, i) => <Skeleton key={`s${i}`} aspect={def.aspect} />)}

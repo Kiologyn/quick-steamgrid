@@ -1,10 +1,35 @@
-import { DialogButton, Dropdown, Field, ToggleField } from 'millennium';
+import { DialogButton, Dropdown, Field, SliderField, ToggleField } from 'millennium';
+import { useState } from 'react';
+import { MOTIONS, type Motion } from '../core/assets';
 import { deepForgetAll, deepPlaceAll } from '../core/icons';
 import { saveSetting, useSettings } from '../core/settings';
-import { t, useLanguage } from '../i18n';
+import { t, useLanguage, type Key } from '../i18n';
 import { openBulk } from '../menuActions';
 import { DataSettings } from './DataSettings';
 import { KeyField } from './KeyField';
+
+/** Still – all – animated. Moves at once and saves on each new stop. */
+function MotionSlider({ saved }: { saved: Motion }) {
+	const [value, setValue] = useState(MOTIONS.indexOf(saved));
+	return (
+		<SliderField
+			label={t('settings.motion')}
+			description={t('settings.motion.description')}
+			value={value}
+			min={0}
+			max={MOTIONS.length - 1}
+			step={1}
+			notchCount={MOTIONS.length}
+			notchLabels={MOTIONS.map((m, i) => ({ notchIndex: i, label: t(`motion.${m}` as Key), value: i }))}
+			notchTicksVisible
+			onChange={(v) => {
+				if (v === value || !MOTIONS[v]) return;
+				setValue(v);
+				saveSetting('motion', MOTIONS[v]);
+			}}
+		/>
+	);
+}
 
 /** The plugin's page in Millennium's settings. */
 export function SettingsPage() {
@@ -26,6 +51,7 @@ export function SettingsPage() {
 					onChange={(o) => saveSetting('language', o.data)}
 				/>
 			</Field>
+			<MotionSlider saved={s.motion} />
 			<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
 			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
 			<ToggleField

@@ -24,6 +24,10 @@ export const en = {
 	'filter.style': 'Style',
 	'filter.size': 'Size',
 	'filter.any': 'Any',
+	'filter.motion': 'Animation',
+	'motion.static': 'Static',
+	'motion.all': 'All',
+	'motion.animated': 'Animated',
 	'filter.nsfw': 'Adult',
 	'filter.humor': 'Humor',
 
@@ -51,6 +55,7 @@ export const en = {
 	'grid.resetFilters': 'Reset filters',
 
 	'footer.nothing': 'Click an image to apply it',
+	'footer.animated': 'animated',
 	'footer.author': 'by {author}',
 	'footer.applying': 'Applying…',
 	'footer.reset': 'Reset to default',
@@ -88,6 +93,8 @@ export const en = {
 	'settings.language': 'Language',
 	'settings.language.auto': 'As in Steam',
 	'settings.searchDefaults': 'Search',
+	'settings.motion': 'Static and animated images',
+	'settings.motion.description': 'Shown by default in the artwork window, and used by Auto, Add missing and Bulk. Animated files are large (often 2–30 MB).',
 	'settings.nsfw': 'Show adult images',
 	'settings.deepIcons': 'Replace icons in Steam files too',
 	'settings.deepIcons.description': 'For Steam games: also writes the icon into the Steam cache and the .ico of Windows shortcuts, so it shows without the plugin and on the desktop. Steam may restore its files; the plugin rewrites them at start. Turning this off gives Steam its files back.',

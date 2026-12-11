@@ -1,14 +1,20 @@
 import { SteamClient, appStore, overview } from '../steam/app';
 import type { AssetType } from './assets';
+import { isAnimatedWebp } from './formats';
 import { loadSource, type ImageSource } from './source';
 
 // Applying and resetting artwork through Steam's own API (the same calls as
 // "Set custom artwork" in the library).
 
-/** Steam takes only PNG and JPEG: other formats are redrawn as PNG. */
+/**
+ * Steam takes only PNG and JPEG: other formats are redrawn as PNG. That would stop
+ * an animated WebP, so it is passed as it is under the name of a PNG: Steam's
+ * browser looks at the bytes and plays it (SteamGridDB's own plugin does the same).
+ */
 async function toSteamFormat(b64: string, mime: string): Promise<{ b64: string; ext: 'png' | 'jpg' }> {
 	if (mime === 'image/png') return { b64, ext: 'png' };
 	if (mime === 'image/jpeg') return { b64, ext: 'jpg' };
+	if (mime === 'image/webp' && isAnimatedWebp(b64)) return { b64, ext: 'png' };
 	const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 	const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }));
 	const canvas = document.createElement('canvas');
