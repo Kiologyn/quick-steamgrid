@@ -29,10 +29,11 @@ export function isCustom(appid: number, kind: AssetKind): boolean {
 }
 
 export async function applyImage(appid: number, kind: AssetKind, src: ImageSource, opts: { run?: string; logoPosition?: LogoPosition } = {}) {
-	await remember(appid, kind, opts.run);
+	// Recorded only once the image is loaded: a broken one leaves no empty entry.
+	const before = () => remember(appid, kind, opts.run);
 	const type = typeOf(kind);
-	if (type === 4) await applyIcon(appid, src);
-	else await applyArtwork(appid, type, src);
+	if (type === 4) await applyIcon(appid, src, before);
+	else await applyArtwork(appid, type, src, before);
 	if (kind === 'logo' && opts.logoPosition) {
 		await saveLogoPosition(appid, opts.logoPosition).catch((e) => console.warn('[Quick SteamGrid] logo position not saved', e));
 	}

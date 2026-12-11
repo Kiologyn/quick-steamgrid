@@ -175,17 +175,20 @@ function followIconHashes() {
 
 // --- Apply and reset ------------------------------------------------------------
 
-export async function applyIcon(appid: number, src: ImageSource) {
+/** `before` runs once the image is ready, right before anything changes. */
+export async function applyIcon(appid: number, src: ImageSource, before?: () => Promise<void>) {
 	const image = await decode(src);
 	try {
 		if (isShortcut(appid)) {
 			const ico = bytesToBase64(await icoOf(image));
+			await before?.();
 			const r = await api.setShortcutIcon(accountId(), appid, ico);
 			if (!r.ok) throw new Error(r.error);
 			setShortcutIcon(appid, r.path, ico);
 			registry[String(appid)] = { v: r.v, kind: 'shortcut' };
 		} else {
 			const png = await squarePng(image, 256);
+			await before?.();
 			const r = await api.setGameIcon(accountId(), appid, bytesToBase64(png));
 			if (!r.ok) throw new Error(r.error);
 			registry[String(appid)] = { ...registry[String(appid)], v: r.v, kind: 'game' };
