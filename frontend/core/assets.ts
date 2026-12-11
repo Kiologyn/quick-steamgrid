@@ -84,7 +84,7 @@ export function assetDef(kind: AssetKind): AssetDef {
 	return ASSETS.find((a) => a.kind === kind)!;
 }
 
-/** Still images, animated ones, or both; in the order of the settings slider. */
+/** Still images, animated ones, or both; in the order of the settings switch. */
 export const MOTIONS = ['static', 'all', 'animated'] as const;
 export type Motion = (typeof MOTIONS)[number];
 

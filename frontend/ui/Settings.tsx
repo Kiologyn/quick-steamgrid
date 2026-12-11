@@ -1,6 +1,5 @@
-import { DialogButton, Dropdown, Field, SliderField, ToggleField } from 'millennium';
-import { useState } from 'react';
-import { MOTIONS, type Motion } from '../core/assets';
+import { DialogButton, Dropdown, Field, Focusable, ToggleField } from 'millennium';
+import { MOTIONS } from '../core/assets';
 import { deepForgetAll, deepPlaceAll } from '../core/icons';
 import { saveSetting, useSettings } from '../core/settings';
 import { t, useLanguage, type Key } from '../i18n';
@@ -8,26 +7,36 @@ import { openBulk } from '../menuActions';
 import { DataSettings } from './DataSettings';
 import { KeyField } from './KeyField';
 
-/** Still – all – animated. Moves at once and saves on each new stop. */
-function MotionSlider({ saved }: { saved: Motion }) {
-	const [value, setValue] = useState(MOTIONS.indexOf(saved));
+/** Steam's OFF | ON switch, for more than two choices. */
+function Segments<T extends string>({ options, value, onChange }: { options: { data: T; label: string }[]; value: T; onChange: (v: T) => void }) {
 	return (
-		<SliderField
-			label={t('settings.motion')}
-			description={t('settings.motion.description')}
-			value={value}
-			min={0}
-			max={MOTIONS.length - 1}
-			step={1}
-			notchCount={MOTIONS.length}
-			notchLabels={MOTIONS.map((m, i) => ({ notchIndex: i, label: t(`motion.${m}` as Key), value: i }))}
-			notchTicksVisible
-			onChange={(v) => {
-				if (v === value || !MOTIONS[v]) return;
-				setValue(v);
-				saveSetting('motion', MOTIONS[v]);
-			}}
-		/>
+		<Focusable flow-children="row" style={{ display: 'flex', borderRadius: 3, overflow: 'hidden' }}>
+			{options.map((o) => {
+				const on = o.data === value;
+				return (
+					<DialogButton
+						key={o.data}
+						onClick={() => !on && onChange(o.data)}
+						style={{
+							width: 'auto',
+							minWidth: 66,
+							height: 30,
+							margin: 0,
+							padding: '0 14px',
+							borderRadius: 0,
+							fontSize: 14,
+							lineHeight: '30px',
+							textTransform: 'uppercase',
+							whiteSpace: 'nowrap',
+							background: on ? '#2d73ff' : '#3a3f48',
+							color: on ? '#fff' : '#8d9197',
+						}}
+					>
+						{o.label}
+					</DialogButton>
+				);
+			})}
+		</Focusable>
 	);
 }
 
@@ -51,7 +60,9 @@ export function SettingsPage() {
 					onChange={(o) => saveSetting('language', o.data)}
 				/>
 			</Field>
-			<MotionSlider saved={s.motion} />
+			<Field label={t('settings.motion')} description={t('settings.motion.description')}>
+				<Segments options={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))} value={s.motion} onChange={(m) => saveSetting('motion', m)} />
+			</Field>
 			<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
 			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
 			<ToggleField
