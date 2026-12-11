@@ -2,12 +2,11 @@ import { api } from '../sgdb/api';
 import type { LibraryApp } from '../steam/library';
 import type { LogoPosition } from '../steam/logo';
 import { ALL_KINDS, applyImage, isCustom } from './actions';
-import { DEFAULT_FILTERS, assetDef, searchParams, type AssetKind } from './assets';
+import { DEFAULT_FILTERS, assetDef, searchParams, type AssetKind, type Motion } from './assets';
 import { resolveGame } from './games';
 import { findOriginals } from './originals';
 
-// Bulk artwork: find an image for each game and type, show the plan, then apply it
-// as one run that can be undone as a whole.
+// Bulk artwork: find an image for each game and type, show the plan, then apply it.
 
 export type BulkMode = 'missing' | 'replace' | 'all';
 export type BulkSource = 'original' | 'sgdb';
@@ -19,6 +18,7 @@ export interface BulkOptions {
 	sources: BulkSource[];
 	nsfw: boolean;
 	humor: boolean;
+	motion: Motion;
 	/** SteamGridDB needs a key; without one only official artwork is searched. */
 	hasKey: boolean;
 }
@@ -92,7 +92,7 @@ async function storeAssetsAll(appids: number[]) {
 }
 
 function sgdbParams(kind: AssetKind, opts: BulkOptions) {
-	const p = searchParams(assetDef(kind), { ...DEFAULT_FILTERS, nsfw: opts.nsfw, humor: opts.humor });
+	const p = searchParams(assetDef(kind), { ...DEFAULT_FILTERS, nsfw: opts.nsfw, humor: opts.humor, motion: opts.motion });
 	return p;
 }
 
@@ -167,8 +167,8 @@ export async function planBulk(apps: LibraryApp[], opts: BulkOptions, onProgress
 
 export const pickCount = (rows: BulkRow[]) => rows.reduce((n, r) => n + (r.enabled ? Object.keys(r.picks).length : 0), 0);
 
-/** Applies the plan as one run. Honors pause and stop between images. */
-export async function applyBulk(rows: BulkRow[], run: string, control: BulkControl, onProgress: (done: number, total: number) => void) {
+/** Applies the plan. Honors pause and stop between images. */
+export async function applyBulk(rows: BulkRow[], control: BulkControl, onProgress: (done: number, total: number) => void) {
 	const total = pickCount(rows);
 	let done = 0;
 	let ok = 0;
@@ -182,7 +182,7 @@ export async function applyBulk(rows: BulkRow[], run: string, control: BulkContr
 			while (control.paused && !control.stopped) await sleep(300);
 			if (control.stopped) return { ok, failed, stopped: true };
 			try {
-				await applyImage(row.appid, kind, pick.url, { run, logoPosition: pick.logoPosition });
+				await applyImage(row.appid, kind, pick.url, { logoPosition: pick.logoPosition });
 				ok++;
 			} catch (e) {
 				console.warn('[Quick SteamGrid] bulk apply failed', row.appid, kind, e);

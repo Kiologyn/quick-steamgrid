@@ -64,19 +64,6 @@ function M.prepare(url)
     return { ok = true, id = id, size = #data, mime = mime, chunks = math.ceil(#data / M.CHUNK) }
 end
 
---- Makes a file on disk readable in chunks like a download (history restores).
---- The file is deleted on release.
-function M.register(path)
-    local data = read_binary(path)
-    if not data then return { ok = false, error = "not_found" } end
-    local mime = M.sniff(data:sub(1, 16))
-    if not mime then return { ok = false, error = "not_image" } end
-    next_id = next_id + 1
-    local id = tostring(next_id)
-    files[id] = { path = path, size = #data }
-    return { ok = true, id = id, size = #data, mime = mime, chunks = math.ceil(#data / M.CHUNK) }
-end
-
 --- "b64:" + base64 of chunk `index` (0-based) of a prepared file, or "" if there is none.
 --- The prefix keeps Millennium from parsing an all-digit chunk as a JSON number.
 function M.chunk(id, index)

@@ -1,8 +1,8 @@
 import { DialogButton, Dropdown, Focusable, SteamSpinner, Toggle } from 'millennium';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ALL_KINDS, applyImage, resetAll, resetImage, undoEntry, undoLast } from '../core/actions';
+import { ALL_KINDS, applyImage, resetAll, resetImage } from '../core/actions';
 import { currentArtwork } from '../core/artwork';
-import { ASSETS, DEFAULT_FILTERS, assetDef, type AssetKind, type Filters } from '../core/assets';
+import { ASSETS, DEFAULT_FILTERS, MOTIONS, assetDef, canMove, isVideo, type AssetKind, type Filters } from '../core/assets';
 import { resolveGame } from '../core/games';
 import { currentIcon } from '../core/icons';
 import { findOriginals, type Originals } from '../core/originals';
@@ -10,13 +10,12 @@ import { autoArtwork, fillMissing } from '../core/quick';
 import { saveGame, useSettings } from '../core/settings';
 import { blobToDataUrl } from '../core/source';
 import { t, useLanguage, type Key } from '../i18n';
-import type { HistoryEntry, SgdbGame, SgdbImage } from '../sgdb/api';
+import type { SgdbGame, SgdbImage } from '../sgdb/api';
 import { EUIMODE_GAMEPAD, appName, isShortcut, uiMode } from '../steam/app';
 import { DEFAULT_LOGO_POSITION, logoPosition, officialLogoPosition, saveLogoPosition, type LogoPosition } from '../steam/logo';
 import { ACCENT, Message, errorText } from './common';
 import { GamePicker } from './GamePicker';
-import { HistoryPanel } from './HistoryPanel';
-import { BackIcon, EyeIcon, FolderIcon, HistoryIcon, SwapIcon, UndoIcon, WithIcon } from './icons';
+import { EyeIcon, FolderIcon, SwapIcon, WithIcon } from './icons';
 import { ImageGrid } from './ImageGrid';
 import { KeyField } from './KeyField';
 import { LogoEditor } from './LogoEditor';
@@ -32,7 +31,7 @@ const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
 const ABOVE_TITLE_BAR: React.CSSProperties = { ...NO_DRAG, position: 'relative', zIndex: 3 };
 
 /** `info`: nothing changed (red like an error, but not kept as long). */
-type Status = { text: string; error?: boolean; info?: boolean; undo?: boolean };
+type Status = { text: string; error?: boolean; info?: boolean };
 
 /** A short message in the footer instead of a Steam notification; clears itself. */
 function useStatus() {
@@ -42,7 +41,7 @@ function useStatus() {
 	const show = (s: Status) => {
 		clearTimeout(timer.current);
 		setStatus(s);
-		timer.current = setTimeout(() => setStatus(null), s.error ? 8000 : s.undo ? 10000 : 3000);
+		timer.current = setTimeout(() => setStatus(null), s.error ? 8000 : 3000);
 	};
 	return [status, show] as const;
 }
@@ -141,6 +140,18 @@ function FilterBar({ kind, filters, onChange, onFile }: { kind: AssetKind; filte
 					</div>
 				</>
 			)}
+			{canMove(kind) && (
+				<>
+					{label(t('filter.motion'))}
+					<div style={{ minWidth: 150 }}>
+						<Dropdown
+							rgOptions={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))}
+							selectedOption={filters.motion}
+							onChange={(o) => onChange({ ...filters, motion: o.data })}
+						/>
+					</div>
+				</>
+			)}
 			<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
 				{label(t('filter.nsfw'))}
 				<Toggle value={filters.nsfw} onChange={(v) => onChange({ ...filters, nsfw: v })} />
@@ -170,7 +181,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const shortcut = isShortcut(appid);
 	const gamepad = useGamepad();
 	const [kind, setKind] = useState<AssetKind>('capsule');
-	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor }), [settings?.nsfw, settings?.humor]);
+	const defaults = useMemo(() => ({ ...DEFAULT_FILTERS, nsfw: !!settings?.nsfw, humor: !!settings?.humor, motion: settings?.motion ?? 'static' }), [settings?.nsfw, settings?.humor, settings?.motion]);
 	const [filters, setFilters] = useState<Partial<Record<AssetKind, Filters>>>({});
 	// The selection is kept per tab, so coming back to a tab keeps it.
 	const [selection, setSelection] = useState<Partial<Record<AssetKind, SgdbImage | null>>>({});
@@ -180,7 +191,6 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const [busy, setBusy] = useState(false);
 	const [version, setVersion] = useState(0);
 	const [picking, setPicking] = useState(false);
-	const [showHistory, setShowHistory] = useState(false);
 	const [showPreview, setShowPreview] = useState(() => localStorage.getItem(PREVIEW_KEY) !== '0');
 	const [originals, setOriginals] = useState<Originals>({});
 	const [local, setLocal] = useState<Partial<Record<AssetKind, SgdbImage>>>({});
@@ -192,6 +202,8 @@ export function ArtworkManager({ appid }: { appid: number }) {
 
 	const def = assetDef(kind);
 	const f = filters[kind] ?? defaults;
+	// Few games have animated images: resetting shows the still ones too, whatever the settings say.
+	const cleared = canMove(kind) && defaults.motion === 'animated' ? { ...defaults, motion: 'all' as const } : defaults;
 	const selected = selection[kind] ?? null;
 	const gameId = game.status === 'found' ? game.game.id : 0;
 	const found = game.status === 'found' && hasKey && !picking;
@@ -256,7 +268,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 			const logoPos = kind === 'logo' && img.id === ORIGINAL_ID ? originals.logo?.logoPosition : undefined;
 			await applyImage(appid, kind, img.url, { logoPosition: logoPos });
 			if (logoPos) setSavedLogo(logoPos);
-			return { text: t('status.applied', { asset: assetName(kind) }), undo: true };
+			return { text: t('status.applied', { asset: assetName(kind) }) };
 		});
 
 	/** A click (A in Big Picture) on a card applies it: the preview already showed it. */
@@ -269,19 +281,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 	const reset = () =>
 		run(async () => {
 			await resetImage(appid, kind);
-			return { text: t('status.reset', { asset: assetName(kind) }), undo: true };
-		});
-
-	const undo = () =>
-		run(async () => {
-			const k = await undoLast(appid);
-			return k ? { text: t('status.undone', { asset: assetName(k) }) } : { text: t('status.nothingToUndo'), info: true };
-		});
-
-	const undoOne = (e: HistoryEntry) =>
-		run(async () => {
-			const k = await undoEntry(e);
-			return { text: t('status.undone', { asset: assetName(k) }) };
+			return { text: t('status.reset', { asset: assetName(kind) }) };
 		});
 
 	/** The same quick actions as in the game's context menu. */
@@ -289,7 +289,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		run(async () => {
 			const done = await work();
 			if (done.includes('logo')) setSavedLogo(logoPosition(appid) ?? officialLogoPosition(appid) ?? DEFAULT_LOGO_POSITION);
-			return done.length ? { text: t(key, { list: done.map(assetName).join(', ') }), undo: true } : { text: t('toast.nothing'), info: true };
+			return done.length ? { text: t(key, { list: done.map(assetName).join(', ') }) } : { text: t('toast.nothing'), info: true };
 		});
 	const auto = () => quick('toast.auto', () => autoArtwork(appid, gameId || undefined));
 	const fill = () => quick('toast.filled', () => fillMissing(appid));
@@ -327,12 +327,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		};
 		const onKey = (e: KeyboardEvent) => {
 			if (typing(e) || !found) return;
-			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-				e.preventDefault();
-				if (!busy) undo();
-			} else if (!e.ctrlKey && !e.altKey && !e.metaKey && /^[1-5]$/.test(e.key)) {
-				setKind(ASSETS[Number(e.key) - 1].kind);
-			}
+			if (!e.ctrlKey && !e.altKey && !e.metaKey && /^[1-5]$/.test(e.key)) setKind(ASSETS[Number(e.key) - 1].kind);
 		};
 		doc.addEventListener('paste', onPaste);
 		doc.addEventListener('keydown', onKey);
@@ -399,12 +394,6 @@ export function ArtworkManager({ appid }: { appid: number }) {
 				</DialogButton>
 			</Message>
 		);
-	else if (showHistory)
-		body = (
-			<div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-				<HistoryPanel appid={appid} version={version} busy={busy} onUndo={undoOne} />
-			</div>
-		);
 	else
 		body = (
 			<>
@@ -431,7 +420,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 						onSelect={choose}
 						onHover={setHovered}
 						focusRequest={focusRequest}
-						onResetFilters={JSON.stringify(f) === JSON.stringify(defaults) ? undefined : () => setFilters((all) => ({ ...all, [kind]: defaults }))}
+						onResetFilters={JSON.stringify(f) === JSON.stringify(cleared) ? undefined : () => setFilters((all) => ({ ...all, [kind]: cleared }))}
 					/>
 				</div>
 			</>
@@ -443,6 +432,7 @@ export function ArtworkManager({ appid }: { appid: number }) {
 		? [
 				about.width ? `${about.width}×${about.height}` : '',
 				t(`style.${about.style}` as Key) || about.style,
+				isVideo(about.thumb) ? t('footer.animated') : '',
 				about.author ? t('footer.author', { author: about.author }) : '',
 				about.upvotes || about.downvotes ? `▲${about.upvotes} ▼${about.downvotes}` : '',
 			]
@@ -498,25 +488,11 @@ export function ArtworkManager({ appid }: { appid: number }) {
 					logoPosition={logoDraft}
 					name={appName(appid)}
 					active={kind}
-					onPick={
-						gamepad
-							? undefined
-							: (k) => {
-									setKind(k);
-									setShowHistory(false);
-								}
-					}
+					onPick={gamepad ? undefined : setKind}
 				/>
 			)}
 			{found && (
-				<Tabs
-					active={kind}
-					gamepad={gamepad}
-					onChange={(k) => {
-						setKind(k);
-						setShowHistory(false);
-					}}
-				>
+				<Tabs active={kind} gamepad={gamepad} onChange={setKind}>
 					<span style={{ color: '#8b929a', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
 						{t('window.game')}: <span style={{ color: '#dfe3e6' }}>{game.game.name}</span>
 					</span>
@@ -530,16 +506,8 @@ export function ArtworkManager({ appid }: { appid: number }) {
 				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
 					<div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: !status ? '#8b929a' : status.error ? '#ff7b7b' : status.info ? '#ff7b7b' : '#8fd18f' }}>
 						<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{status ? status.text : busy ? t('footer.applying') : details}</span>
-						{status?.undo && (
-							<DialogButton style={{ width: 'auto', minWidth: 0, padding: '2px 12px' }} disabled={busy} onClick={undo}>
-								<WithIcon icon={<UndoIcon />}>{t('history.undo')}</WithIcon>
-							</DialogButton>
-						)}
 					</div>
-					<DialogButton style={FOOTER_BUTTON} onClick={() => setShowHistory(!showHistory)}>
-						{showHistory ? <WithIcon icon={<BackIcon />}>{t('history.close')}</WithIcon> : <WithIcon icon={<HistoryIcon />}>{t('history.open')}</WithIcon>}
-					</DialogButton>
-					<DialogButton style={FOOTER_BUTTON} disabled={busy || !current.custom || showHistory} onClick={reset}>
+					<DialogButton style={FOOTER_BUTTON} disabled={busy || !current.custom} onClick={reset}>
 						{t('footer.reset')}
 					</DialogButton>
 				</Focusable>

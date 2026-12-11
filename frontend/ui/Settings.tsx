@@ -1,10 +1,52 @@
-import { DialogButton, Dropdown, Field, ToggleField } from 'millennium';
+import { DialogButton, Dropdown, Field, Focusable, ToggleField } from 'millennium';
+import { MOTIONS } from '../core/assets';
 import { deepForgetAll, deepPlaceAll } from '../core/icons';
 import { saveSetting, useSettings } from '../core/settings';
-import { t, useLanguage } from '../i18n';
+import { t, useLanguage, type Key } from '../i18n';
 import { openBulk } from '../menuActions';
 import { DataSettings } from './DataSettings';
 import { KeyField } from './KeyField';
+
+/**
+ * Steam's OFF | ON switch, for more than two choices. Not made of DialogButtons:
+ * Millennium's settings stretch and recolour those, so only the first one showed.
+ */
+function Segments<T extends string>({ options, value, onChange }: { options: { data: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+	return (
+		<Focusable flow-children="row" style={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: '100%', maxWidth: 420, borderRadius: 3, overflow: 'hidden' }}>
+			{options.map((o) => {
+				const on = o.data === value;
+				const pick = () => !on && onChange(o.data);
+				return (
+					<Focusable
+						key={o.data}
+						onActivate={pick}
+						onClick={pick}
+						style={{
+							flex: '1 1 auto',
+							height: 30,
+							padding: '0 8px',
+							boxSizing: 'border-box',
+							fontSize: 13,
+							lineHeight: '30px',
+							textAlign: 'center',
+							textTransform: 'uppercase',
+							whiteSpace: 'nowrap',
+							cursor: 'pointer',
+							background: on ? '#2d73ff' : '#3a3f48',
+							color: on ? '#fff' : '#b0b4ba',
+						}}
+					>
+						{o.label}
+					</Focusable>
+				);
+			})}
+		</Focusable>
+	);
+}
+
+/** Steam leaves a gap under every switch: this one is taken off where the next row belongs to the same group. */
+const JOINED = 'quick-steamgrid-joined';
 
 /** The plugin's page in Millennium's settings. */
 export function SettingsPage() {
@@ -13,6 +55,7 @@ export function SettingsPage() {
 	if (!s) return null;
 	return (
 		<>
+			<style>{`.${JOINED} ._DialogInputContainer { margin-bottom: 0; }`}</style>
 			<Field description={t('settings.about', { item: `Quick SteamGrid → ${t('menu.artwork')}` })} />
 			<KeyField />
 			<Field label={t('settings.language')}>
@@ -26,7 +69,12 @@ export function SettingsPage() {
 					onChange={(o) => saveSetting('language', o.data)}
 				/>
 			</Field>
-			<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
+			<Field label={t('settings.motion')} description={t('settings.motion.description')} childrenLayout="below" childrenContainerWidth="max">
+				<Segments options={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))} value={s.motion} onChange={(m) => saveSetting('motion', m)} />
+			</Field>
+			<div className={JOINED}>
+				<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />
+			</div>
 			<ToggleField label={t('settings.humor')} checked={s.humor} onChange={(v) => saveSetting('humor', v)} />
 			<ToggleField
 				label={t('settings.deepIcons')}

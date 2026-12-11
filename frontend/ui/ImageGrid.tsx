@@ -98,7 +98,7 @@ export function ImageGrid({
 	current: { url: string | null; custom: boolean };
 	selected: SgdbImage | null;
 	onSelect: (img: SgdbImage | null) => void;
-	/** Given only when filters other than the defaults are set. */
+	/** Given only when there are filters to reset. */
 	onResetFilters?: () => void;
 	/** Changes when the focus should move onto the selected card (after LB/RB). */
 	focusRequest: number;
@@ -116,6 +116,8 @@ export function ImageGrid({
 	const [end, setEnd] = useState(false);
 	/** How many images there really are (null until counted). */
 	const [available, setAvailable] = useState<number | null>(null);
+	/** Of SteamGridDB's images, how many were taken down. */
+	const [removed, setRemoved] = useState(0);
 	const request = useRef(0);
 	const sentinel = useRef<HTMLDivElement>(null);
 	const params = JSON.stringify(searchParams(def, filters));
@@ -149,9 +151,14 @@ export function ImageGrid({
 		setTotal(0);
 		setEnd(false);
 		setAvailable(null);
+		setRemoved(0);
 		load(0, true);
 		let live = true;
-		api.countImages(def.endpoint, gameId, JSON.parse(params)).then((r) => live && r.ok && setAvailable(r.available));
+		api.countImages(def.endpoint, gameId, JSON.parse(params)).then((r) => {
+			if (!live || !r.ok) return;
+			setAvailable(r.available);
+			setRemoved(r.removed);
+		});
 		return () => {
 			live = false;
 		};
@@ -183,9 +190,9 @@ export function ImageGrid({
 
 	// Logos and icons are transparent: a mid-tone backdrop and no cropping.
 	const logo = def.kind === 'logo' || def.kind === 'icon';
-	const picture = (src: string) => (
+	const picture = (src: string, fallback?: string) => (
 		<div style={{ width: '100%', height: '100%', background: logo ? LOGO_BG : undefined }}>
-			<RemoteImage src={src} style={fit(logo)} />
+			<RemoteImage src={src} fallback={fallback} style={fit(logo)} />
 		</div>
 	);
 	return (
@@ -218,7 +225,7 @@ export function ImageGrid({
 						onHover={() => onHover?.(image)}
 						label={label || undefined}
 					>
-						{picture(image.thumb || image.url)}
+						{picture(image.thumb || image.url, image.url)}
 					</Card>
 				))}
 				{loading && Array.from({ length: images.length ? 6 : 12 }, (_, i) => <Skeleton key={`s${i}`} aspect={def.aspect} />)}
@@ -242,7 +249,7 @@ export function ImageGrid({
 									{t('grid.resetFilters')}
 								</DialogButton>
 							</>
-						) : more ? null : total > 0 ? (
+						) : more ? null : removed > 0 ? (
 							t('grid.allRemoved')
 						) : (
 							t('grid.none.sgdb')
@@ -253,7 +260,7 @@ export function ImageGrid({
 					<>
 						<span>
 							{t('grid.count', { shown: images.length, total: !more ? images.length : (available ?? '…') })}
-							{available !== null && total > available && ` ${t('grid.removed', { n: total - available })}`}
+							{removed > 0 && ` ${t('grid.removed', { n: removed })}`}
 						</span>
 						{more && (
 							<DialogButton style={{ width: 'auto' }} onClick={() => load(page + 1, false)}>

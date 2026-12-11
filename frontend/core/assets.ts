@@ -84,19 +84,32 @@ export function assetDef(kind: AssetKind): AssetDef {
 	return ASSETS.find((a) => a.kind === kind)!;
 }
 
+/** Still images, animated ones, or both; in the order of the settings switch. */
+export const MOTIONS = ['static', 'all', 'animated'] as const;
+export type Motion = (typeof MOTIONS)[number];
+
+const TYPES: Record<Motion, string> = { static: 'static', all: 'static,animated', animated: 'animated' };
+
+/** Icons are redrawn into an .ico, which cannot move. */
+export const canMove = (kind: AssetKind) => kind !== 'icon';
+
+/** SteamGridDB gives animated images a video as their thumbnail. */
+export const isVideo = (url: string) => /\.webm(\?|$)/i.test(url);
+
 export interface Filters {
+	motion: Motion;
 	style: string;
 	dimension: string;
 	nsfw: boolean;
 	humor: boolean;
 }
 
-export const DEFAULT_FILTERS: Filters = { style: '', dimension: '', nsfw: false, humor: false };
+export const DEFAULT_FILTERS: Filters = { motion: 'static', style: '', dimension: '', nsfw: false, humor: false };
 
 /** Query parameters for /{endpoint}/game/{id}; the backend adds the page. */
 export function searchParams(def: AssetDef, f: Filters): Record<string, string> {
 	const p: Record<string, string> = {
-		types: 'static',
+		types: canMove(def.kind) ? TYPES[f.motion] : 'static',
 		mimes: MIMES[def.kind],
 		nsfw: f.nsfw ? 'any' : 'false',
 		humor: f.humor ? 'any' : 'false',

@@ -552,32 +552,30 @@ class Backend(unittest.TestCase):
         self.assertIsNone(g.logo)
         self.assertEqual(g.icon, "https://images.gog.com/icon.png?namespace=gamesdb")
 
-    # history.lua
+    # sgdb.lua: counting
 
-    def test_history_backs_up_and_takes_back(self):
-        self.real_json()
-        hist = self.lua.eval("require('history')")
-        self.write(self.user_file("grid", "620p.jpg"), b"old-cover")
-        a = hist.backup(self.ACCOUNT, 620, 0, "")
-        b = hist.backup(self.ACCOUNT, 620, 1, "run1")  # no hero before
-        self.assertTrue(a.ok and b.ok)
-        entries = hist.list(620, "")
-        self.assertEqual([entries[1].type, entries[2].type], [1, 0])  # newest first
-        self.assertEqual(len(hist.list(620, "run1")), 1)
-        t = hist.take(a.id)
-        self.assertEqual(t.entry.ext, "jpg")
-        self.assertEqual(self.read(t.entry.path), b"old-cover")
-        self.assertIsNone(hist.take(b.id).entry.path)
-        self.assertEqual(len(hist.list(0, "")), 0)
+    def count(self, *pages, total, limit=50):
+        rows = [self.py_to_lua({"ok": True, "body": {"data": p, "total": total, "limit": limit}}) for p in pages]
+        asked = []
 
-    def test_history_keeps_a_limit(self):
-        self.real_json()
-        hist = self.lua.eval("require('history')")
-        hist.LIMIT = 3
-        for i in range(5):
-            self.fakes.now = i
-            hist.backup(self.ACCOUNT, i, 0, "")
-        self.assertEqual([e.appid for e in hist.list(0, "").values()], [4, 3, 2])
+        def fetch(page):
+            asked.append(page)
+            return rows[page]
+
+        r = self.lua.eval("require('sgdb')").count(fetch)
+        return r.ok, r.available, r.removed, len(asked)
+
+    def test_count_ignores_a_total_that_counts_ico_sizes(self):
+        images = [{"id": n, "url": "https://x/%d.ico" % n, "lock": False} for n in range(10)]
+        self.assertEqual(self.count(images, total=39), (True, 10, 0, 1))
+        # The total may even promise pages that are empty.
+        self.assertEqual(self.count(images, [], total=151), (True, 10, 0, 2))
+
+    def test_count_tells_removed_images_apart(self):
+        ok = {"id": 1, "url": "https://x/1.png", "lock": False}
+        locked = {"id": 2, "url": "https://x/2.png", "lock": True}
+        gone = {"id": 3, "url": "https://x/3.png?", "lock": True}
+        self.assertEqual(self.count([ok, gone], [locked, gone], total=4, limit=2), (True, 2, 2, 2))
 
     # data.lua
 

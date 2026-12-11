@@ -17,31 +17,9 @@ export const EyeIcon = ({ off }: { off?: boolean }) => (
 	</Svg>
 );
 
-export const UndoIcon = () => (
-	<Svg>
-		<path d="M9 14 4 9l5-5" />
-		<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-	</Svg>
-);
-
 export const FolderIcon = () => (
 	<Svg>
 		<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-	</Svg>
-);
-
-export const HistoryIcon = () => (
-	<Svg>
-		<path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-		<path d="M3 3v5h5" />
-		<path d="M12 7v5l3 2" />
-	</Svg>
-);
-
-export const BackIcon = () => (
-	<Svg>
-		<path d="M19 12H5" />
-		<path d="m12 19-7-7 7-7" />
 	</Svg>
 );
 

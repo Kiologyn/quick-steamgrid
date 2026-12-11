@@ -33,7 +33,7 @@ export function KeyField({ onSaved }: { onSaved?: () => void }) {
 	const saved = settings?.hasKey ? `•••• ${settings.keyHint ?? ''}` : '';
 	return (
 		<Field label={t('key.title')} description={t('key.description')} childrenLayout="below">
-			<div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+			<div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
 				<TextField value={key} bIsPassword onChange={(e) => setKey(e.currentTarget.value)} description={saved} />
 				<div style={{ display: 'flex', gap: 8 }}>
 					<DialogButton style={{ flex: 1 }} onClick={() => openInBrowser(KEY_PAGE)}>

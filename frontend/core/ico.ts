@@ -31,6 +31,32 @@ export function buildIco(frames: IcoFrame[]): Uint8Array {
 	return out;
 }
 
+/**
+ * The largest PNG inside an .ico, or null. Browsers refuse an .ico whose directory
+ * gives another size than the PNG has (e.g. 1024 px listed as 256), while the PNG
+ * itself is fine.
+ */
+export function largestPng(ico: Uint8Array): Uint8Array | null {
+	const view = new DataView(ico.buffer, ico.byteOffset, ico.byteLength);
+	if (ico.length < 6 || view.getUint32(0, true) !== 0x00010000) return null;
+	let best: Uint8Array | null = null;
+	let bestWidth = 0;
+	for (let i = 0; i < view.getUint16(4, true); i++) {
+		const e = 6 + 16 * i;
+		if (e + 16 > ico.length) break;
+		const size = view.getUint32(e + 8, true);
+		const offset = view.getUint32(e + 12, true);
+		// PNG signature, then the IHDR chunk with the real width at byte 16.
+		if (size < 24 || offset + size > ico.length || view.getUint32(offset) !== 0x89504e47) continue;
+		const width = view.getUint32(offset + 16);
+		if (width > bestWidth) {
+			bestWidth = width;
+			best = ico.subarray(offset, offset + size);
+		}
+	}
+	return best;
+}
+
 export function bytesToBase64(bytes: Uint8Array): string {
 	let s = '';
 	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
