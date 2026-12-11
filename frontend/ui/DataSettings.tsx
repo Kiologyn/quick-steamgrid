@@ -6,7 +6,7 @@ import { t } from '../i18n';
 import { api } from '../sgdb/api';
 import { SteamClient, appName } from '../steam/app';
 import { accountId } from '../steam/icons';
-import { errorText } from './common';
+import { FIELD_COLUMN, errorText } from './common';
 
 const button: React.CSSProperties = { width: 'auto', minWidth: 140 };
 
@@ -18,26 +18,26 @@ function openFolder(path: string) {
 	}
 }
 
-/** A button that shows the outcome of its action next to it. */
+/** A button that shows the outcome of its action under it. */
 function Action({ label, run, disabled }: { label: string; run: () => Promise<string>; disabled?: boolean }) {
 	const [busy, setBusy] = useState(false);
-	const [note, setNote] = useState('');
+	const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
 	const click = async () => {
 		setBusy(true);
 		try {
-			setNote(await run());
+			setNote({ ok: true, text: await run() });
 		} catch (e) {
-			setNote(errorText(e instanceof Error ? e.message : String(e)));
+			setNote({ ok: false, text: errorText(e instanceof Error ? e.message : String(e)) });
 		}
 		setBusy(false);
 	};
 	return (
-		<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-			{note && <span style={{ color: '#8b929a', fontSize: 12, maxWidth: 360 }}>{note}</span>}
-			<DialogButton style={button} disabled={busy || disabled} onClick={click}>
+		<div style={FIELD_COLUMN}>
+			<DialogButton disabled={busy || disabled} onClick={click}>
 				{label}
 			</DialogButton>
-		</span>
+			{note && <div style={{ color: note.ok ? '#8bc53f' : '#ff7b7b', fontSize: 13, overflowWrap: 'anywhere' }}>{note.text}</div>}
+		</div>
 	);
 }
 
@@ -68,9 +68,9 @@ export function DataSettings() {
 	return (
 		<>
 			<Field label={t('settings.data')} bottomSeparator="none" />
-			<Field label={t('settings.export')} description={t('settings.export.description')}>
+			<Field label={t('settings.export')} description={t('settings.export.description')} childrenLayout="below">
 				<Action
-					label={t('settings.export')}
+					label={t('settings.export.run')}
 					run={async () => {
 						const r = must(await api.dataExport(accountId()));
 						await refresh();
@@ -79,13 +79,13 @@ export function DataSettings() {
 					}}
 				/>
 			</Field>
-			<Field label={t('settings.import')}>
-				<Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+			<Field label={t('settings.import')} childrenLayout="below">
+				<Focusable flow-children="column" style={FIELD_COLUMN}>
 					{exports.length ? (
 						<>
 							<Dropdown rgOptions={exports.map((e) => ({ data: e, label: e }))} selectedOption={chosen} onChange={(o) => setChosen(o.data)} />
 							<Action
-								label={t('settings.import')}
+								label={t('settings.import.run')}
 								disabled={!chosen}
 								run={async () => {
 									const r = must(await api.dataImport(accountId(), chosen));
@@ -100,8 +100,8 @@ export function DataSettings() {
 					)}
 				</Focusable>
 			</Field>
-			<Field label={t('settings.cache')}>
-				<Action label={t('settings.cache')} run={async () => t('settings.cache.done', { n: must(await api.cleanCache()).removed })} />
+			<Field label={t('settings.cache')} childrenLayout="below">
+				<Action label={t('settings.cache.run')} run={async () => t('settings.cache.done', { n: must(await api.cleanCache()).removed })} />
 			</Field>
 			<Field label={t('settings.folder')}>
 				<DialogButton style={button} disabled={!folder} onClick={() => openFolder(folder)}>

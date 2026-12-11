@@ -4,6 +4,13 @@ import { en } from '../i18n/en';
 import { t, type Key } from '../i18n';
 import { downloadImage } from '../sgdb/api';
 
+/**
+ * For what stands below a settings field's label, one thing per line. Steam sizes
+ * that area by its content and never shrinks it, so a long text would push it out of
+ * Millennium's narrow column: no width of its own, but at least all there is.
+ */
+export const FIELD_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, width: 0, minWidth: '100%' };
+
 export const ACCENT = '#1a9fff';
 
 /** A backend error code in words. */

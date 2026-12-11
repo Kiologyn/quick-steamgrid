@@ -4,6 +4,7 @@ import { deepForgetAll, deepPlaceAll } from '../core/icons';
 import { saveSetting, useSettings } from '../core/settings';
 import { t, useLanguage, type Key } from '../i18n';
 import { openBulk } from '../menuActions';
+import { FIELD_COLUMN } from './common';
 import { DataSettings } from './DataSettings';
 import { KeyField } from './KeyField';
 
@@ -69,8 +70,10 @@ export function SettingsPage() {
 					onChange={(o) => saveSetting('language', o.data)}
 				/>
 			</Field>
-			<Field label={t('settings.motion')} description={t('settings.motion.description')} childrenLayout="below" childrenContainerWidth="max">
-				<Segments options={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))} value={s.motion} onChange={(m) => saveSetting('motion', m)} />
+			<Field label={t('settings.motion')} description={t('settings.motion.description')} childrenLayout="below">
+				<div style={FIELD_COLUMN}>
+					<Segments options={MOTIONS.map((m) => ({ data: m, label: t(`motion.${m}` as Key) }))} value={s.motion} onChange={(m) => saveSetting('motion', m)} />
+				</div>
 			</Field>
 			<div className={JOINED}>
 				<ToggleField label={t('settings.nsfw')} checked={s.nsfw} onChange={(v) => saveSetting('nsfw', v)} />

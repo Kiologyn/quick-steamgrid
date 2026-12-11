@@ -4,7 +4,7 @@ import { saveSetting, useSettings } from '../core/settings';
 import { t } from '../i18n';
 import { api } from '../sgdb/api';
 import { openInBrowser } from '../steam/app';
-import { errorText } from './common';
+import { FIELD_COLUMN, errorText } from './common';
 
 const KEY_PAGE = 'https://www.steamgriddb.com/profile/preferences/api';
 
@@ -33,7 +33,7 @@ export function KeyField({ onSaved }: { onSaved?: () => void }) {
 	const saved = settings?.hasKey ? `•••• ${settings.keyHint ?? ''}` : '';
 	return (
 		<Field label={t('key.title')} description={t('key.description')} childrenLayout="below">
-			<div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+			<div style={FIELD_COLUMN}>
 				<TextField value={key} bIsPassword onChange={(e) => setKey(e.currentTarget.value)} description={saved} />
 				<div style={{ display: 'flex', gap: 8 }}>
 					<DialogButton style={{ flex: 1 }} onClick={() => openInBrowser(KEY_PAGE)}>
