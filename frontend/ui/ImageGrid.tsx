@@ -116,6 +116,8 @@ export function ImageGrid({
 	const [end, setEnd] = useState(false);
 	/** How many images there really are (null until counted). */
 	const [available, setAvailable] = useState<number | null>(null);
+	/** Of SteamGridDB's images, how many were taken down. */
+	const [removed, setRemoved] = useState(0);
 	const request = useRef(0);
 	const sentinel = useRef<HTMLDivElement>(null);
 	const params = JSON.stringify(searchParams(def, filters));
@@ -149,9 +151,14 @@ export function ImageGrid({
 		setTotal(0);
 		setEnd(false);
 		setAvailable(null);
+		setRemoved(0);
 		load(0, true);
 		let live = true;
-		api.countImages(def.endpoint, gameId, JSON.parse(params)).then((r) => live && r.ok && setAvailable(r.available));
+		api.countImages(def.endpoint, gameId, JSON.parse(params)).then((r) => {
+			if (!live || !r.ok) return;
+			setAvailable(r.available);
+			setRemoved(r.removed);
+		});
 		return () => {
 			live = false;
 		};
@@ -242,7 +249,7 @@ export function ImageGrid({
 									{t('grid.resetFilters')}
 								</DialogButton>
 							</>
-						) : more ? null : total > 0 ? (
+						) : more ? null : removed > 0 ? (
 							t('grid.allRemoved')
 						) : (
 							t('grid.none.sgdb')
@@ -253,7 +260,7 @@ export function ImageGrid({
 					<>
 						<span>
 							{t('grid.count', { shown: images.length, total: !more ? images.length : (available ?? '…') })}
-							{available !== null && total > available && ` ${t('grid.removed', { n: total - available })}`}
+							{removed > 0 && ` ${t('grid.removed', { n: removed })}`}
 						</span>
 						{more && (
 							<DialogButton style={{ width: 'auto' }} onClick={() => load(page + 1, false)}>

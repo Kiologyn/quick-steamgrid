@@ -19,13 +19,6 @@ local function game_view(g)
     return { id = g.id, name = g.name, year = g.release_date and os.date("!%Y", g.release_date) or nil, verified = g.verified }
 end
 
---- SteamGridDB serves a placeholder ("removed in response to a DMCA takedown
---- notice") for removed images; the API marks them locked, with a "?" at the end
---- of the URL.
-local function removed(i)
-    return i.lock == true and type(i.url) == "string" and i.url:sub(-1) == "?"
-end
-
 local function image_view(i)
     return {
         id = i.id,
@@ -108,7 +101,7 @@ function sgdb_images(kind, game_id, params, page)
     local list = {}
     local raw = r.body.data or {}
     for _, i in ipairs(raw) do
-        if not removed(i) then table.insert(list, image_view(i)) end
+        if not sgdb.removed(i) then table.insert(list, image_view(i)) end
     end
     -- `count`: images on the page before removed ones were left out (0: past the end).
     return sgdb.result({ ok = true, images = list, count = #raw, page = r.body.page, total = r.body.total, limit = r.body.limit })
@@ -121,21 +114,7 @@ end
 ---@return string
 function sgdb_count(kind, game_id, params)
     if not KINDS[kind] then return sgdb.result({ ok = false, error = "bad_kind" }) end
-    -- SteamGridDB's total includes removed images: go through the pages (they are
-    -- cached, so the grid's own page loads cost nothing after this).
-    local available, total = 0, 0
-    for page = 0, 39 do
-        local r = images_page(kind, game_id, params, page)
-        if not r.ok then return sgdb.result(r) end
-        local data = r.body.data or {}
-        total = tonumber(r.body.total) or total
-        for _, i in ipairs(data) do
-            if not removed(i) then available = available + 1 end
-        end
-        local limit = tonumber(r.body.limit) or 50
-        if #data == 0 or (page + 1) * limit >= total then break end
-    end
-    return sgdb.result({ ok = true, available = available, total = total })
+    return sgdb.result(sgdb.count(function(page) return images_page(kind, game_id, params, page) end))
 end
 
 ---@ffi
@@ -291,7 +270,7 @@ function sgdb_best_steam(kind, appids, params)
         local images_ = type(item) == "table" and item.success and item.data
         if type(images_) == "table" then
             for _, img in ipairs(images_) do
-                if not removed(img) then best[ids[i]] = image_view(img); break end
+                if not sgdb.removed(img) then best[ids[i]] = image_view(img); break end
             end
         end
     end

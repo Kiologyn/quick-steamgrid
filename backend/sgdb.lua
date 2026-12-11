@@ -86,4 +86,29 @@ function M.clear_cache()
     cache = {}
 end
 
+--- SteamGridDB serves a placeholder ("removed in response to a DMCA takedown
+--- notice") for removed images; the API marks them locked, with a "?" at the end
+--- of the URL.
+function M.removed(i)
+    return i.lock == true and type(i.url) == "string" and i.url:sub(-1) == "?"
+end
+
+--- Counts the images behind a filter: { ok, available, removed }. The API's own
+--- total is no use here: it includes removed images and counts an .ico once per
+--- size in it. Pages are cached, so the grid's own loads cost nothing after this.
+function M.count(fetch_page)
+    local available, gone = 0, 0
+    for page = 0, 39 do
+        local r = fetch_page(page)
+        if not r.ok then return r end
+        local data = r.body.data or {}
+        for _, i in ipairs(data) do
+            if M.removed(i) then gone = gone + 1 else available = available + 1 end
+        end
+        local limit = tonumber(r.body.limit) or 50
+        if #data == 0 or (page + 1) * limit >= (tonumber(r.body.total) or 0) then break end
+    end
+    return { ok = true, available = available, removed = gone }
+end
+
 return M
